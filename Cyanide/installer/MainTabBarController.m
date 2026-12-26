@@ -76,6 +76,39 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
                                                              selector:@selector(refreshSourcesIfNeeded)
                                                              userInfo:nil
                                                               repeats:YES];
+    [self installToolboxCloseButtonIfNeeded];
+}
+
+#pragma mark - Legacy toolbox close
+
+- (void)setOnCloseToolbox:(void (^)(void))onCloseToolbox
+{
+    _onCloseToolbox = [onCloseToolbox copy];
+    [self installToolboxCloseButtonIfNeeded];
+}
+
+- (void)toolboxCloseTapped
+{
+    if (self.onCloseToolbox) self.onCloseToolbox();
+}
+
+// Each tab has its own navigation controller, so the close button goes on the
+// root screen of every one of them; pushed screens keep the normal Back button
+// and return to the tab root where the close button still lives.
+- (void)installToolboxCloseButtonIfNeeded
+{
+    if (!self.onCloseToolbox) return;
+    for (UIViewController *vc in self.viewControllers) {
+        if (![vc isKindOfClass:UINavigationController.class]) continue;
+        UIViewController *root = ((UINavigationController *)vc).viewControllers.firstObject;
+        if (!root || root.navigationItem.leftBarButtonItem) continue;
+        UIBarButtonItem *close =
+            [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                                                          target:self
+                                                          action:@selector(toolboxCloseTapped)];
+        close.accessibilityLabel = @"Close toolbox";
+        root.navigationItem.leftBarButtonItem = close;
+    }
 }
 
 // Wrap a root view controller in a nav controller the SAME way for every tab, so
@@ -225,6 +258,7 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
 {
     [super setViewControllers:viewControllers animated:animated];
     [self refreshChildInsetsAnimated:NO];
+    [self installToolboxCloseButtonIfNeeded];
 }
 
 #pragma mark - Popup inset propagation

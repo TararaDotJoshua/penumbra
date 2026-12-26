@@ -5,6 +5,7 @@
 
 #import "PenumbraToolboxBridge.h"
 #import "../SettingsViewController.h"
+#import "../installer/MainTabBarController.h"
 
 static __weak UIViewController *gPenumbraLegacyRoot;
 
@@ -28,6 +29,14 @@ static __weak UIViewController *gPenumbraLegacyRoot;
 + (nullable UIViewController *)legacyRootViewController
 {
     return gPenumbraLegacyRoot;
+}
+
++ (void)setCloseToolboxHandler:(nullable void (^)(void))handler
+    onLegacyRootViewController:(UIViewController *)controller
+{
+    if ([controller isKindOfClass:MainTabBarController.class]) {
+        ((MainTabBarController *)controller).onCloseToolbox = handler;
+    }
 }
 
 @end

@@ -264,11 +264,20 @@ struct PenumbraToolHost: UIViewControllerRepresentable {
         }
 
         root.loadViewIfNeeded()
-        root.navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: PenumbraL10n.t("Done", "完成"),
-            style: .plain,
-            target: context.coordinator,
-            action: #selector(Coordinator.closeTapped))
+        if legacyController != nil {
+            // The legacy tab UI has its own tab bar and per-tab navigation
+            // bars, so the close button is installed by MainTabBarController
+            // on each tab's navigation bar instead of the outer one.
+            PenumbraToolboxBridge.setCloseToolboxHandler({ [weak nav] in
+                nav?.dismiss(animated: true)
+            }, onLegacyRootViewController: root)
+        } else {
+            root.navigationItem.leftBarButtonItem = UIBarButtonItem(
+                title: PenumbraL10n.t("Done", "完成"),
+                style: .plain,
+                target: context.coordinator,
+                action: #selector(Coordinator.closeTapped))
+        }
         return nav
     }
 

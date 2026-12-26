@@ -22,6 +22,11 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)setLegacyRootViewController:(nullable UIViewController *)controller;
 + (nullable UIViewController *)legacyRootViewController;
 
+/// Gives the legacy tab UI a close button in each tab's navigation bar that
+/// calls `handler`. No-op if the controller is not a MainTabBarController.
++ (void)setCloseToolboxHandler:(nullable void (^)(void))handler
+    onLegacyRootViewController:(UIViewController *)controller;
+
 @end
 
 NS_ASSUME_NONNULL_END
