@@ -2,7 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Penumbra is a **semi-jailbreak** for iOS 27.0 – 27.2.1. It combines
+Penumbra is a **semi-jailbreak** for iOS 27.0 – 27.2.1, derived from
+[SemiJB27](https://github.com/mingzi88066/SemiJB27). It combines
 [Terminus](https://github.com/Revealer-team/Terminus) (ANE-based kernel
 read/write) with Cyanide's userland tweak injection, behind a rebuilt one-tap
 UI.
@@ -58,6 +59,10 @@ Bundle identifier: `com.sociart.penumbra` (extension:
 - `Cyanide/kexploit/` — kernel exploit glue and the Terminus bridge
 
 ## Credits and licence
+
+Penumbra is built on **[SemiJB27](https://github.com/mingzi88066/SemiJB27)**
+(the iOS 27 semi-jailbreak project that embeds Terminus and Cyanide), which in
+turn builds on:
 
 - [Terminus](https://github.com/Revealer-team/Terminus) — GPL-3.0 (with the
   Dopamine exception)
