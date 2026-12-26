@@ -3,4 +3,4 @@
 //  Exposes the Objective-C semi-jailbreak manager to the SwiftUI panel.
 //
 
-#import "SemiJB/SemiJBManager.h"
+#import "Penumbra/PenumbraManager.h"

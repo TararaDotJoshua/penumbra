@@ -1,6 +1,6 @@
 //
-//  SemiJBManager.h
-//  SemiJB27 — iOS 27 半越狱工具
+//  PenumbraManager.h
+//  Penumbra — iOS 27 半越狱工具
 //
 //  半越狱 = Terminus (ANE) 内核读写 + 用户空间 tweak 注入。
 //  不绕过 SPTM / PPL，不写系统分区，不安装 bootstrap；重启后失效，需重新激活。
@@ -10,7 +10,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface SemiJBManager : NSObject
+@interface PenumbraManager : NSObject
 
 /// 设备型号，例如 iPhone19,2
 + (NSString *)machineIdentifier;

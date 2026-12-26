@@ -17,7 +17,7 @@
 #import "Localization/CyanideLanguage.h"
 #import "TaskRop/Exception.h"   // round 30: excport lifecycle gate (early close)
 
-/// SwiftUI home panel (Cyanide/SemiJB/PenumbraHome.swift)
+/// SwiftUI home panel (Cyanide/Penumbra/PenumbraHome.swift)
 @interface PenumbraHomeHost : NSObject
 + (UIViewController *)makeViewControllerWithOpenToolbox:(void (^)(void))openToolbox;
 @end

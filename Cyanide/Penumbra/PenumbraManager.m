@@ -1,9 +1,9 @@
 //
-//  SemiJBManager.m
-//  SemiJB27 — iOS 27 半越狱工具
+//  PenumbraManager.m
+//  Penumbra — iOS 27 半越狱工具
 //
 
-#import "SemiJBManager.h"
+#import "PenumbraManager.h"
 #import "../kexploit/kexploit_opa334.h"
 #import "../kexploit/terminus_bridge.h"
 #import "../SettingsViewController.h"
@@ -14,9 +14,9 @@
 extern uint64_t g_kernel_base;
 extern uint64_t g_kernel_slide;
 
-static NSString * const kSemiJBAutoActivateKey = @"AutoRunKexploit";
+static NSString * const kPenumbraAutoActivateKey = @"AutoRunKexploit";
 
-@implementation SemiJBManager
+@implementation PenumbraManager
 
 + (NSString *)machineIdentifier {
     struct utsname u = {0};
@@ -184,11 +184,11 @@ static NSString * const kSemiJBAutoActivateKey = @"AutoRunKexploit";
 }
 
 + (BOOL)autoActivate {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:kSemiJBAutoActivateKey];
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kPenumbraAutoActivateKey];
 }
 
 + (void)setAutoActivate:(BOOL)enabled {
-    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kSemiJBAutoActivateKey];
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kPenumbraAutoActivateKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
 }
 

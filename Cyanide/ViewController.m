@@ -6,8 +6,7 @@
 //
 
 #import "ViewController.h"
-#import "SemiJB/SemiJBViewController.h"
-#import "SemiJB/SemiJBManager.h"
+#import "Penumbra/PenumbraManager.h"
 #import "LogTextView.h"
 #import "SettingsViewController.h"
 #import "kexploit/kexploit_opa334.h"
@@ -29,7 +28,7 @@
 
 #import <sys/mount.h>
 
-/// SwiftUI home panel (Cyanide/SemiJB/PenumbraHome.swift)
+/// SwiftUI home panel (Cyanide/Penumbra/PenumbraHome.swift)
 @interface PenumbraHomeHost : NSObject
 + (UIViewController *)makeViewController;
 @end

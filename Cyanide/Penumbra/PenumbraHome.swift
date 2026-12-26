@@ -4,7 +4,7 @@
 //
 //  A rebuild of the semi-jailbreak home screen: eclipse-toned dark canvas,
 //  one accent (amber), a state dial, a metric grid and a live console.
-//  All behaviour stays in SemiJBManager / kexploit / embedded Terminus.
+//  All behaviour stays in PenumbraManager / kexploit / embedded Terminus.
 //
 
 import SwiftUI
@@ -70,14 +70,14 @@ final class PenumbraModel: ObservableObject {
     }
 
     func refresh() {
-        machine = SemiJBManager.machineIdentifier()
-        build = SemiJBManager.osBuild()
-        vulnerable = SemiJBManager.isVulnerableIOS()
-        hasProfile = SemiJBManager.matchedProfile() != nil
-        active = SemiJBManager.isActivated()
-        kernelBase = SemiJBManager.kernelBaseText()
-        kernelSlide = SemiJBManager.kernelSlideText()
-        autoActivate = SemiJBManager.autoActivate()
+        machine = PenumbraManager.machineIdentifier()
+        build = PenumbraManager.osBuild()
+        vulnerable = PenumbraManager.isVulnerableIOS()
+        hasProfile = PenumbraManager.matchedProfile() != nil
+        active = PenumbraManager.isActivated()
+        kernelBase = PenumbraManager.kernelBaseText()
+        kernelSlide = PenumbraManager.kernelSlideText()
+        autoActivate = PenumbraManager.autoActivate()
     }
 
     func append(_ text: String) {
@@ -93,7 +93,7 @@ final class PenumbraModel: ObservableObject {
         busy = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         append(PenumbraL10n.t("Requesting kernel access…", "正在请求内核访问…"))
-        SemiJBManager.activate(progress: { [weak self] line in
+        PenumbraManager.activate(progress: { [weak self] line in
             DispatchQueue.main.async { self?.append(line) }
         }, completion: { [weak self] ok, message in
             DispatchQueue.main.async {
@@ -112,14 +112,14 @@ final class PenumbraModel: ObservableObject {
 
     func inject() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        SemiJBManager.applyInjection(completion: { [weak self] message in
+        PenumbraManager.applyInjection(completion: { [weak self] message in
             DispatchQueue.main.async { self?.append(message) }
         })
     }
 
     func deactivate() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        SemiJBManager.deactivate()
+        PenumbraManager.deactivate()
         append(PenumbraL10n.t("Closing the semi-jailbreak session…",
                               "正在关闭半越狱会话…"))
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -133,7 +133,7 @@ final class PenumbraModel: ObservableObject {
 
     func setAuto(_ on: Bool) {
         autoActivate = on
-        SemiJBManager.setAutoActivate(on)
+        PenumbraManager.setAutoActivate(on)
     }
 }
 
