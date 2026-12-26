@@ -28,7 +28,7 @@ struct CyanideControlsBundle: WidgetBundle {
 @available(iOS 18.0, *)
 struct LocationServicesControl: ControlWidget {
     // Must match the kind Cyanide reloads after a change (CYControlReloader).
-    static let kind = "com.zeroxjf.ios-cyanide1.controls.location"
+    static let kind = "com.sociart.penumbra.controls.location"
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: Provider()) { isOn in

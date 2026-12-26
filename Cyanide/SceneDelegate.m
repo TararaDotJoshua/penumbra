@@ -1164,7 +1164,9 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
 
 - (void)selectInitialTabIfNeeded {
     if (self.didSelectInitialTab) return;
-    UITabBarController *tab = (UITabBarController *)self.window.rootViewController;
+    // Penumbra: the window root is the SwiftUI home panel; the storyboard tab
+    // UI lives in penumbraLegacyRoot (the legacy toolbox).
+    UITabBarController *tab = (UITabBarController *)self.penumbraLegacyRoot;
     if (![tab isKindOfClass:UITabBarController.class] || tab.viewControllers.count == 0) return;
     self.didSelectInitialTab = YES;
     tab.selectedIndex = 0; // Packages tab
@@ -1180,11 +1182,13 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
 
 
 - (void)runUpdateCheck {
-    UITabBarController *tab = (UITabBarController *)self.window.rootViewController;
-    if (![tab isKindOfClass:UITabBarController.class]) return;
+    // Penumbra: the window root is the SwiftUI home panel (not a tab bar
+    // controller), so present from the topmost VC of whatever is up.
+    UIViewController *presenter = [self topViewController];
+    if (!presenter) return;
     // UpdateChecker walks `presentedViewController` to find the topmost VC and
     // presents from there, so the update prompt surfaces above whatever is up.
-    [[UpdateChecker shared] checkForUpdatesIfNeededFrom:tab];
+    [[UpdateChecker shared] checkForUpdatesIfNeededFrom:presenter];
 }
 
 - (void)sceneDidBecomeActive:(UIScene *)scene {
