@@ -22,13 +22,20 @@
 
 | 机型 | build | 对应系统 |
 |---|---|---|
-| `iPhone12,1`（iPhone 11） | `24B156` / `24C65` | iOS 27.2.1 / 27.3 beta* |
+| `iPhone12,1`（iPhone 11） | `24B156` / `24B119` | iOS 27.2.1 / 27.2 |
 | `iPhone12,3`（iPhone 11 Pro） | `24B156` | iOS 27.2.1 |
-| `iPhone12,8`（iPhone SE 2） | `24B156` | iOS 27.2.1 |
-| `iPhone19,2`（iPhone 18 Pro） | `24A446` | iOS 27.0.1（已真机验证） |
-| `iPhone19,4`（iPhone Duo） | `24A94425` / `24C65` | iOS 27.1 / 27.3 beta* |
+| `iPhone12,8`（iPhone SE 2） | `24A446` / `24B156` | iOS 27.0.1 / 27.2.1 |
+| `iPad16,1`（iPad mini A17 Pro） | `24B156` | iOS 27.2.1 |
+| `iPhone15,3`（iPhone 14 Pro Max） | `24B156` / `24B5089g` | iOS 27.2.1 / 27.2 beta 2 |
+| `iPhone16,1`（iPhone 15 Pro） | `24B156` | iOS 27.2.1 |
+| `iPhone16,2`（iPhone 15 Pro Max） | `24A446` | iOS 27.0.1 |
+| `iPhone17,5`（iPhone 16e） | `24A446` | iOS 27.0.1 |
+| `iPhone18,1`（iPhone 17 Pro） | `24A446` | iOS 27.0.1 |
+| `iPhone18,2`（iPhone 17 Pro Max） | `24B156` | iOS 27.2.1 |
+| `iPhone19,2`（iPhone 18 Pro） | `24A446` | iOS 27.0.1 |
+| `iPhone19,4`（iPhone Duo） | `24A94425` / `24A94232` / `24B91034` | iOS 27.1 / 27.1 / 27.2.1 |
 
-\* 其余未知机型/build 组合会在 ANE 初始化前直接失败，需补充对应 kernelcache 适配。
+以上 17 条均为可读写的已验证 profile（只保留可用项）。其余未知机型/build 组合会在 ANE 初始化前直接失败；27.3 及以上不做支持（ANE 解析器已修复，仅保留 fail-closed 逻辑，不内置 27.3 的 profile）。
 
 ## 半越狱能做到 / 做不到
 
