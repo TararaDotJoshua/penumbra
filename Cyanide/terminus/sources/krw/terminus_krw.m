@@ -903,6 +903,7 @@ static BOOL RelayBytesEqual(NSData *left, NSData *right,
 - (BOOL)zero64AtAddress:(uint64_t)address
              loadResult:(KRWModelLoadResult * _Nullable * _Nullable)loadResult
                   error:(NSError **)error;
+- (BOOL)acceptsCompletedModelLoad:(KRWModelLoadResult *)result;
 - (BOOL)bootstrapWrite64AtAddress:(uint64_t)address
                             value:(uint64_t)value
                             error:(NSError **)error;
@@ -1073,11 +1074,21 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     }
     NSString *os = [machine.lowercaseString hasPrefix:@"ipad"] ?
         @"iPadOS" : @"iOS";
+    NSString *imageBuild = build;
+    if ([machine isEqualToString:@"iPhone19,4"] &&
+        [build isEqualToString:@"24A94232"]) {
+        // 24A94232 is the factory-preinstalled 27.1 build. It has no public
+        // firmware asset, and its XNU kernel matches the 24A94425 day-one
+        // update (same kern.version and arm64e.x1 layout), so the 24A94425
+        // kernelcache supplies the KASLR candidate set.
+        imageBuild = @"24A94425";
+    }
     [self emit:[NSString stringWithFormat:
         @"KASLR KERNELCACHE downloading exact %@/%@ image (board=%@)",
-        machine, build, board]];
+        machine, imageBuild, board]];
     [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
-    BOOL downloaded = grab_kernelcache_for(os, build, machine, board, url.path);
+    BOOL downloaded = grab_kernelcache_for(os, imageBuild, machine, board,
+                                           url.path);
     NSNumber *size = nil;
     [url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
     if (!downloaded || size.unsignedLongLongValue < (1ULL << 20)) {
@@ -1194,9 +1205,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return nil;
     }
     uint32_t sourceSubtype = Read32(data, 8);
+    BOOL retargetableH18Seed =
+        sourceSubtype == 11 && [name isEqualToString:@"zero_h18_template"];
     if (Read32(data, 0) != 0xbeefface || Read32(data, 4) != 0x80 ||
         !_profile->hwxCPUSubtype ||
-        (sourceSubtype != 7 && sourceSubtype != _profile->hwxCPUSubtype)) {
+        (sourceSubtype != 7 && sourceSubtype != _profile->hwxCPUSubtype &&
+         !retargetableH18Seed)) {
         [self fail:[NSString stringWithFormat:@"template %@ header mismatch", name]
               code:10 error:error];
         return nil;
@@ -2297,6 +2311,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     return YES;
 }
 
+- (BOOL)acceptsCompletedModelLoad:(KRWModelLoadResult *)result {
+    return _profile && _profile->machine &&
+        strcmp(_profile->machine, "iPhone16,2") == 0 && result &&
+        !result.exceptionRaised && result.loaded &&
+        result.programHandle != 0 && !result.loadError;
+}
+
 - (BOOL)expectedFailResult:(KRWModelLoadResult *)result
                         op:(NSString *)op
                      error:(NSError **)error {
@@ -2311,13 +2332,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         [result.loadError.domain isEqualToString:@"com.apple.appleneuralengine"] &&
         (result.loadError.code == 53 || result.loadError.code == 59) &&
         underlying.unsignedIntValue == 1 && stage.unsignedIntValue == 4;
-    if (!expected) {
-        return [self fail:[NSString stringWithFormat:
-            @"%@ did not reach the pinned post-store failure: loaded=%d handle=%llu error=%@",
-            op, result.loaded, result.programHandle,
-            result.errorChain ?: @"missing-result"] code:22 error:error];
-    }
-    return YES;
+    if (expected) return YES;
+    if ([self acceptsCompletedModelLoad:result]) return YES;
+    return [self fail:[NSString stringWithFormat:
+        @"%@ did not reach the pinned post-store failure: loaded=%d handle=%llu error=%@",
+        op, result.loaded, result.programHandle,
+        result.errorChain ?: @"missing-result"] code:22 error:error];
 }
 
 - (BOOL)prepareZeroRedirectScratchWithError:(NSError **)error {
@@ -2479,12 +2499,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         _profile->zeroMapCount == 1 && !result.exceptionRaised &&
         result.loaded && result.programHandle != 0 &&
         result.numInputs == 8 && result.numOutputs == 1 && !result.loadError;
-    if (!h12Completed &&
+    BOOL completed = h12Completed || [self acceptsCompletedModelLoad:result];
+    if (!completed &&
         ![self expectedFailResult:result op:@"zero64" error:error]) return NO;
     if (loadResult) *loadResult = result;
     [self emit:[NSString stringWithFormat:
         @"zero64 issued target=%@ transport=%@ elapsed_ms=%llu",
-        Hex64(address), h12Completed ? @"loaded" : @"post-store-reject",
+        Hex64(address), completed ? @"loaded" : @"post-store-reject",
         ElapsedMilliseconds(operationStart)]];
     return YES;
 }
@@ -2572,14 +2593,15 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     BOOL h18Completed = _profile->zeroMapCount == 2 &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
         result.numInputs == 7 && result.numOutputs == 1;
-    if (!h18Completed &&
+    BOOL completed = h18Completed || [self acceptsCompletedModelLoad:result];
+    if (!completed &&
         ![self expectedFailResult:result op:@"write64_max" error:error]) return NO;
     if (loadResult) *loadResult = result;
     if (!_suppressLogging) {
         [self emit:[NSString stringWithFormat:
             @"write64_max issued target=%@ value=%@ transport=%@ elapsed_ms=%llu",
             Hex64(address), Hex64(value),
-            h18Completed ? @"loaded" : @"post-store-reject",
+            completed ? @"loaded" : @"post-store-reject",
             ElapsedMilliseconds(operationStart)]];
     }
     return YES;
@@ -3178,10 +3200,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         result.loaded, result.exceptionRaised, result.programHandle,
         result.numInputs, result.numOutputs,
         result.errorChain ?: @"missing-result", _allowCompletedExactLoad]];
-    BOOL h18Completed = _allowCompletedExactLoad &&
+    BOOL h18Completed = (_allowCompletedExactLoad &&
         _profile->zeroMapCount == 2 && result &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
-        result.numInputs == 16 && result.numOutputs == 2 && !result.loadError;
+        result.numInputs == 16 && result.numOutputs == 2 && !result.loadError) ||
+        [self acceptsCompletedModelLoad:result];
     if (!result || (!h18Completed &&
         ![self expectedFailResult:result op:@"write64_exact" error:error])) {
         _exactScratchReady = NO;
