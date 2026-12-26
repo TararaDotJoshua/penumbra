@@ -19,16 +19,6 @@ final class PenumbraHomeHost: NSObject {
         host.modalPresentationStyle = .fullScreen
         return host
     }
-
-    /// Root controller variant: the "toolbox" button calls back into the
-    /// Objective-C shell, which presents the legacy tab UI on demand.
-    @objc(makeViewControllerWithOpenToolbox:)
-    static func makeViewController(openToolbox: @escaping () -> Void) -> UIViewController {
-        let host = UIHostingController(rootView: PenumbraHomeView(onOpenToolbox: openToolbox))
-        host.view.backgroundColor = UIColor.black
-        host.modalPresentationStyle = .fullScreen
-        return host
-    }
 }
 
 // MARK: - Copy (English / Simplified Chinese only)
@@ -45,11 +35,11 @@ enum PenumbraL10n {
 
 // MARK: - Palette
 
-private let penumbraAccent = Color(red: 0.96, green: 0.72, blue: 0.36)
-private let penumbraDanger = Color(red: 0.96, green: 0.45, blue: 0.42)
-private let penumbraCanvas = Color(red: 0.031, green: 0.036, blue: 0.047)
-private let penumbraCard = Color.white.opacity(0.045)
-private let penumbraHairline = Color.white.opacity(0.075)
+let penumbraAccent = Color(red: 0.96, green: 0.72, blue: 0.36)
+let penumbraDanger = Color(red: 0.96, green: 0.45, blue: 0.42)
+let penumbraCanvas = Color(red: 0.031, green: 0.036, blue: 0.047)
+let penumbraCard = Color.white.opacity(0.045)
+let penumbraHairline = Color.white.opacity(0.075)
 
 // MARK: - Model
 
@@ -261,9 +251,8 @@ struct PenumbraSmallButton: View {
 // MARK: - Home view
 
 struct PenumbraHomeView: View {
-    var onOpenToolbox: (() -> Void)? = nil
     @StateObject private var model = PenumbraModel()
-    @Environment(\.dismiss) private var dismiss
+    @State private var showToolbox = false
 
     var body: some View {
         ZStack {
@@ -284,6 +273,9 @@ struct PenumbraHomeView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: $showToolbox) {
+            PenumbraToolboxView()
+        }
     }
 
     private var header: some View {
@@ -448,11 +440,7 @@ struct PenumbraHomeView: View {
     }
 
     private func openToolbox() {
-        if let openToolbox = onOpenToolbox {
-            openToolbox()
-        } else {
-            dismiss()
-        }
+        showToolbox = true
     }
 
     private var footer: some View {

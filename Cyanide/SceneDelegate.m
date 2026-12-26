@@ -15,11 +15,12 @@
 #import "UpdateChecker.h"
 #import "FileBrowserViewController.h"
 #import "Localization/CyanideLanguage.h"
+#import "Penumbra/PenumbraToolboxBridge.h"
 #import "TaskRop/Exception.h"   // round 30: excport lifecycle gate (early close)
 
 /// SwiftUI home panel (Cyanide/Penumbra/PenumbraHome.swift)
 @interface PenumbraHomeHost : NSObject
-+ (UIViewController *)makeViewControllerWithOpenToolbox:(void (^)(void))openToolbox;
++ (UIViewController *)makeViewController;
 @end
 
 // Did this request launch Cyanide? "A scene already exists" is not the test:
@@ -254,22 +255,14 @@ static CYLocationRequestCompletion g_scene_intent_completion = nil;
     g_scene_intent_completion = nil;
     [self coverEarlyForURL:self.pendingActionURL];
 
-    // Penumbra: the SwiftUI home panel is the root; the storyboard tab UI is
-    // kept aside and presented on demand as the toolbox.
+    // Penumbra: the SwiftUI home panel is the root. The storyboard tab UI is
+    // kept aside (and handed to the toolbox bridge) for the "Advanced
+    // (compatibility)" entry until its screens are rebuilt in SwiftUI.
     UIViewController *tabRoot = self.window.rootViewController;
     if (tabRoot && [tabRoot isKindOfClass:UITabBarController.class]) {
         self.penumbraLegacyRoot = tabRoot;
-        __weak typeof(self) weakSelf = self;
-        UIViewController *home = [PenumbraHomeHost makeViewControllerWithOpenToolbox:^{
-            typeof(self) me = weakSelf;
-            if (!me) return;
-            UIViewController *legacy = me.penumbraLegacyRoot;
-            UIViewController *presenter = me.window.rootViewController;
-            if (!legacy || !presenter || presenter.presentedViewController) return;
-            legacy.modalPresentationStyle = UIModalPresentationFullScreen;
-            [presenter presentViewController:legacy animated:YES completion:nil];
-        }];
-        self.window.rootViewController = home;
+        [PenumbraToolboxBridge setLegacyRootViewController:tabRoot];
+        self.window.rootViewController = [PenumbraHomeHost makeViewController];
     }
     cyanide_launch_trace("scene willConnect: exit");
 }
