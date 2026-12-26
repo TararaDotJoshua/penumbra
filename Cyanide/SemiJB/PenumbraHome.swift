@@ -19,6 +19,16 @@ final class PenumbraHomeHost: NSObject {
         host.modalPresentationStyle = .fullScreen
         return host
     }
+
+    /// Root controller variant: the "toolbox" button calls back into the
+    /// Objective-C shell, which presents the legacy tab UI on demand.
+    @objc(makeViewControllerWithOpenToolbox:)
+    static func makeViewController(openToolbox: @escaping () -> Void) -> UIViewController {
+        let host = UIHostingController(rootView: PenumbraHomeView(onOpenToolbox: openToolbox))
+        host.view.backgroundColor = UIColor.black
+        host.modalPresentationStyle = .fullScreen
+        return host
+    }
 }
 
 // MARK: - Copy (English / Simplified Chinese only)
@@ -251,6 +261,7 @@ struct PenumbraSmallButton: View {
 // MARK: - Home view
 
 struct PenumbraHomeView: View {
+    var onOpenToolbox: (() -> Void)? = nil
     @StateObject private var model = PenumbraModel()
     @Environment(\.dismiss) private var dismiss
 
@@ -436,8 +447,16 @@ struct PenumbraHomeView: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(penumbraHairline, lineWidth: 1))
     }
 
+    private func openToolbox() {
+        if let openToolbox = onOpenToolbox {
+            openToolbox()
+        } else {
+            dismiss()
+        }
+    }
+
     private var footer: some View {
-        Button(action: { dismiss() }) {
+        Button(action: openToolbox) {
             HStack(spacing: 6) {
                 Text(PenumbraL10n.t("Open toolbox", "进入工具箱"))
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))

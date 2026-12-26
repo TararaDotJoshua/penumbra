@@ -17,6 +17,11 @@
 #import "Localization/CyanideLanguage.h"
 #import "TaskRop/Exception.h"   // round 30: excport lifecycle gate (early close)
 
+/// SwiftUI home panel (Cyanide/SemiJB/PenumbraHome.swift)
+@interface PenumbraHomeHost : NSObject
++ (UIViewController *)makeViewControllerWithOpenToolbox:(void (^)(void))openToolbox;
+@end
+
 // Did this request launch Cyanide? "A scene already exists" is not the test:
 // a Control Center toggle or Shortcuts action (openAppWhenRun) launches the
 // app first, its scene connects, and only then does the request arrive -- so
@@ -138,6 +143,8 @@ static BOOL scene_request_launched_app(void)
 
 @interface SceneDelegate ()
 @property (nonatomic, assign) BOOL didSelectInitialTab;
+// Penumbra: the storyboard tab UI, kept alive as the toolbox.
+@property (nonatomic, strong) UIViewController *penumbraLegacyRoot;
 // A shortcut URL waiting for the scene to become active: kernel access is
 // gated off until then (excport gate), so actions can't run any earlier.
 @property (nonatomic, strong) NSURL *pendingActionURL;
@@ -246,6 +253,24 @@ static CYLocationRequestCompletion g_scene_intent_completion = nil;
     g_scene_intent_url = nil;
     g_scene_intent_completion = nil;
     [self coverEarlyForURL:self.pendingActionURL];
+
+    // Penumbra: the SwiftUI home panel is the root; the storyboard tab UI is
+    // kept aside and presented on demand as the toolbox.
+    UIViewController *tabRoot = self.window.rootViewController;
+    if (tabRoot && [tabRoot isKindOfClass:UITabBarController.class]) {
+        self.penumbraLegacyRoot = tabRoot;
+        __weak typeof(self) weakSelf = self;
+        UIViewController *home = [PenumbraHomeHost makeViewControllerWithOpenToolbox:^{
+            typeof(self) me = weakSelf;
+            if (!me) return;
+            UIViewController *legacy = me.penumbraLegacyRoot;
+            UIViewController *presenter = me.window.rootViewController;
+            if (!legacy || !presenter || presenter.presentedViewController) return;
+            legacy.modalPresentationStyle = UIModalPresentationFullScreen;
+            [presenter presentViewController:legacy animated:YES completion:nil];
+        }];
+        self.window.rootViewController = home;
+    }
     cyanide_launch_trace("scene willConnect: exit");
 }
 
