@@ -83,7 +83,7 @@ final class PenumbraModel: ObservableObject {
         busy = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         append(PenumbraL10n.t("Requesting kernel access…", "正在请求内核访问…"))
-        SemiJBManager.activate(withProgress: { [weak self] line in
+        SemiJBManager.activate(progress: { [weak self] line in
             DispatchQueue.main.async { self?.append(line) }
         }, completion: { [weak self] ok, message in
             DispatchQueue.main.async {
