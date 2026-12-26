@@ -117,6 +117,16 @@ static NSString * const kSemiJBAutoActivateKey = @"AutoRunKexploit";
     return s;
 }
 
++ (NSString *)kernelBaseText {
+    if (![self isActivated] || g_kernel_base == 0) return @"—";
+    return [NSString stringWithFormat:@"0x%llx", (unsigned long long)g_kernel_base];
+}
+
++ (NSString *)kernelSlideText {
+    if (![self isActivated] || g_kernel_slide == 0) return @"—";
+    return [NSString stringWithFormat:@"0x%llx", (unsigned long long)g_kernel_slide];
+}
+
 + (void)activateWithProgress:(void (^_Nullable)(NSString *line))progress
                   completion:(void (^)(BOOL ok, NSString *message))completion {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{

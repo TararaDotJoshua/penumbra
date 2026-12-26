@@ -12,7 +12,7 @@ import WidgetKit
 @objc(CYControlReloader)
 final class CYControlReloader: NSObject {
     // Must match LocationServicesControl.kind in the CyanideControls extension.
-    private static let locationKind = "com.mingzi88066.semijb27.controls.location"
+    private static let locationKind = "com.sociart.penumbra.controls.location"
 
     @objc static func reloadLocationControl() {
         if #available(iOS 18.0, *) {

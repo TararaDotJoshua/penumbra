@@ -35,10 +35,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.mingzi88066.semijb27</string>
+			<string>com.sociart.penumbra</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.mingzi88066.semijb27</string>
+				<string>com.sociart.penumbra</string>
 				<string>cyanide</string>
 				<string>semijb27</string>
 			</array>
@@ -60,26 +60,13 @@
 		</dict>
 	</dict>
 	<key>CFBundleDisplayName</key>
-	<string>SemiJB27 半越狱</string>
+	<string>Penumbra</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
 		<string>zh-Hans</string>
-		<string>de</string>
-		<string>fr</string>
-		<string>es</string>
-		<string>it</string>
-		<string>ja</string>
-		<string>ko</string>
-		<string>pl</string>
-		<string>pt-BR</string>
-		<string>ru</string>
-		<string>th</string>
-		<string>tr</string>
-		<string>vi</string>
-		<string>ar</string>
 	</array>
 	<key>CFBundleIcons~ipad</key>
 	<dict>

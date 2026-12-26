@@ -84,9 +84,9 @@ esac
 PRODUCT_DIR="$DERIVED/Build/Products/${CONFIG}-${SDK_PLATFORM}"
 APP_NAME="Cyanide.app"
 if [ "$SCHEME" = "CyanideVPhone" ]; then
-    IPA_PREFIX="SemiJB27VPhone"
+    IPA_PREFIX="PenumbraVPhone"
 else
-    IPA_PREFIX="SemiJB27"
+    IPA_PREFIX="Penumbra"
 fi
 IPA_LATEST="$PWD/build/${IPA_PREFIX}.ipa"
 XCODEBUILD_EXTRA=()
@@ -201,8 +201,8 @@ fi
 # file using it is recompiled, so incremental builds logged stale dates.
 /usr/libexec/PlistBuddy -c "Delete :CyanideBuildDate" "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 /usr/libexec/PlistBuddy -c "Add :CyanideBuildDate string $(date -u '+%Y-%m-%d %H:%M:%S UTC')" "$APP_PATH/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName SemiJB27" "$APP_PATH/Info.plist" >/dev/null 2>&1 || \
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string SemiJB27" "$APP_PATH/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Penumbra" "$APP_PATH/Info.plist" >/dev/null 2>&1 || \
+    /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Penumbra" "$APP_PATH/Info.plist"
 
 IPA_OUT="$PWD/build/${IPA_PREFIX}-${VERSION}.ipa"
 IPA_BASENAME="$(basename "$IPA_OUT")"

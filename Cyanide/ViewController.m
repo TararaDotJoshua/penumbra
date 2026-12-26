@@ -28,6 +28,11 @@
 
 
 #import <sys/mount.h>
+
+/// SwiftUI home panel (Cyanide/SemiJB/PenumbraHome.swift)
+@interface PenumbraHomeHost : NSObject
++ (UIViewController *)makeViewController;
+@end
 #import <sys/stat.h>
 #import <copyfile.h>
 #import <dlfcn.h>
@@ -229,12 +234,11 @@ int escape_sbx_demo3(void) {
         settings_run_actions();
     }
 
-    // SemiJB27: present the semi-jailbreak control panel on launch.
+    // Penumbra: present the semi-jailbreak control panel on launch.
     dispatch_async(dispatch_get_main_queue(), ^{
-        SemiJBViewController *panel = [[SemiJBViewController alloc] init];
-        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:panel];
-        nav.modalPresentationStyle = UIModalPresentationFullScreen;
-        [self presentViewController:nav animated:NO completion:nil];
+        UIViewController *panel = [PenumbraHomeHost makeViewController];
+        panel.modalPresentationStyle = UIModalPresentationFullScreen;
+        [self presentViewController:panel animated:NO completion:nil];
     });
 
     return;

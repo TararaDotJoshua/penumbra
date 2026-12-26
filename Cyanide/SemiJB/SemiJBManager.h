@@ -33,6 +33,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// 格式化状态报告，用于 UI 展示
 + (NSString *)statusReport;
 
+/// 激活时内核基址 / slide 的十六进制文本；未激活返回 "—"
++ (NSString *)kernelBaseText;
++ (NSString *)kernelSlideText;
+
 /// 一键激活：后台执行 Terminus 内核链并验证 KRW
 + (void)activateWithProgress:(void (^_Nullable)(NSString *line))progress
                   completion:(void (^)(BOOL ok, NSString *message))completion;
