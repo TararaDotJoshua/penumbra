@@ -276,6 +276,13 @@ struct PenumbraHomeView: View {
         .fullScreenCover(isPresented: $showToolbox) {
             PenumbraToolboxView()
         }
+        .onReceive(NotificationCenter.default.publisher(
+            for: PenumbraManagerAutoActivateDidFinishNotification)) { note in
+            if let message = note.userInfo?["message"] as? String, !message.isEmpty {
+                model.append(message)
+            }
+            model.refresh()
+        }
     }
 
     private var header: some View {

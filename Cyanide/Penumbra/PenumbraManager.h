@@ -51,6 +51,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)autoActivate;
 + (void)setAutoActivate:(BOOL)enabled;
 
+/// 启动时自动激活结束时在主线程发出；userInfo 带 ok / message。
+FOUNDATION_EXPORT NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification;
+
 @end
 
 NS_ASSUME_NONNULL_END

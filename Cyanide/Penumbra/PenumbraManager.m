@@ -15,6 +15,10 @@ extern uint64_t g_kernel_base;
 extern uint64_t g_kernel_slide;
 
 static NSString * const kPenumbraAutoActivateKey = @"AutoRunKexploit";
+// Main-thread guard: one activation attempt at a time (launch auto-activate
+// and the home Activate button share this).
+static BOOL sPenumbraActivating = NO;
+NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"PenumbraManagerAutoActivateDidFinish";
 
 @implementation PenumbraManager
 
@@ -129,22 +133,40 @@ static NSString * const kPenumbraAutoActivateKey = @"AutoRunKexploit";
 
 + (void)activateWithProgress:(void (^_Nullable)(NSString *line))progress
                   completion:(void (^)(BOOL ok, NSString *message))completion {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self activateWithProgress:progress completion:completion];
+        });
+        return;
+    }
+    if (sPenumbraActivating) {
+        if (completion) completion(NO, @"内核访问正在激活中，请稍候。");
+        return;
+    }
+    sPenumbraActivating = YES;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+        // Completion (and the guard reset) always lands on the main queue.
+        void (^finish)(BOOL, NSString *) = ^(BOOL ok, NSString *message) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                sPenumbraActivating = NO;
+                if (completion) completion(ok, message);
+            });
+        };
         if (![self isVulnerableIOS]) {
             if (progress) progress(@"[-] 系统不在 27.0–27.2.1 漏洞窗口内，终止。");
-            completion(NO, @"iOS 27.3 及以上已修复 ANE 漏洞，无法激活半越狱。");
+            finish(NO, @"iOS 27.3 及以上已修复 ANE 漏洞，无法激活半越狱。");
             return;
         }
         if (![self matchedProfile]) {
             if (progress) progress(@"[-] 未找到当前机型 + build 的精确 profile。");
-            completion(NO, [NSString stringWithFormat:
+            finish(NO, [NSString stringWithFormat:
                 @"缺少 %@ / %@ 的 Terminus profile，请先补充对应 kernelcache 适配。",
                 [self machineIdentifier], [self osBuild]]);
             return;
         }
         if ([self isActivated]) {
             if (progress) progress(@"[+] 内核 R/W 已处于激活状态。");
-            completion(YES, [self statusReport]);
+            finish(YES, [self statusReport]);
             return;
         }
 
@@ -152,16 +174,16 @@ static NSString * const kPenumbraAutoActivateKey = @"AutoRunKexploit";
         int rc = kexploit_opa334();
         if (rc != 0) {
             if (progress) progress(@"[-] 内核链初始化失败。");
-            completion(NO, @"Terminus 初始化失败，请查看日志确认 KASLR / ANE 阶段。");
+            finish(NO, @"Terminus 初始化失败，请查看日志确认 KASLR / ANE 阶段。");
             return;
         }
         if (!kexploit_krw_ready()) {
             if (progress) progress(@"[-] 内核 R/W 验证失败。");
-            completion(NO, @"KRW 会话未通过校验。");
+            finish(NO, @"KRW 会话未通过校验。");
             return;
         }
         if (progress) progress(@"[+] 内核 R/W 已就绪，半越狱激活成功。");
-        completion(YES, [self statusReport]);
+        finish(YES, [self statusReport]);
     });
 }
 

@@ -16070,7 +16070,7 @@ UIViewController *settings_make_daemons_viewer(void)
 
 - (void)openReleasesPage
 {
-    NSURL *url = [NSURL URLWithString:@"https://github.com/kolbicz/cyanide/releases"];
+    NSURL *url = [NSURL URLWithString:@"https://github.com/soci-art/penumbra/releases"];
     if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }
 
