@@ -105,7 +105,7 @@ struct PenumbraToolboxView: View {
             legacyAvailable = PenumbraToolboxBridge.legacyRootViewController() != nil
         }
         .fullScreenCover(item: $presentedTool) { tool in
-            PenumbraToolHost(tool: tool)
+            PenumbraToolCover(tool: tool)
         }
         .fullScreenCover(item: $legacyPresentation) { item in
             PenumbraToolHost(legacyController: item.controller)
@@ -221,11 +221,64 @@ struct PenumbraToolboxView: View {
     }
 }
 
+// MARK: - Tool cover with a SwiftUI-owned close bar
+
+/// Hosts a tool screen with a "Done" bar drawn by SwiftUI below it.
+///
+/// The bar lives outside the UIKit hierarchy, so a tool screen that rewrites
+/// `navigationItem.leftBarButtonItem` on every refresh (Daemons replaces it
+/// with Discard / nil) cannot take the way out away from the user. Dismissal
+/// also goes through SwiftUI's own `dismiss` instead of relying on a child
+/// controller forwarding `dismiss` to the presented cover.
+struct PenumbraToolCover: View {
+    let tool: PenumbraTool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PenumbraToolHost(tool: tool)
+            closeBar
+        }
+        .background(penumbraCanvas.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+
+    private var closeBar: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(penumbraHairline)
+                .frame(height: 1)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                dismiss()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                    Text(PenumbraL10n.t("Done", "完成"))
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                .foregroundStyle(Color.black)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .background(Capsule(style: .continuous).fill(penumbraAccent))
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(PenumbraL10n.t("Done", "完成"))
+        }
+        .background(penumbraCanvas)
+    }
+}
+
 // MARK: - Embedded UIKit tool host
 
 /// Presents a tool screen (or the compatibility tab UI) inside its own
-/// navigation controller, with a Done button to close it. The tool's own
-/// pushes keep working because it is the root of this navigation stack.
+/// navigation controller. The tool's own pushes keep working because it is
+/// the root of this navigation stack; leaving the screen is handled by
+/// PenumbraToolCover's bottom bar (tools) or MainTabBarController's Done
+/// buttons (legacy tab UI).
 struct PenumbraToolHost: UIViewControllerRepresentable {
     let tool: PenumbraTool?
     let legacyController: UIViewController?
@@ -239,8 +292,6 @@ struct PenumbraToolHost: UIViewControllerRepresentable {
         self.tool = nil
         self.legacyController = legacyController
     }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> UIViewController {
         let root: UIViewController?
@@ -264,10 +315,6 @@ struct PenumbraToolHost: UIViewControllerRepresentable {
             nav.setNavigationBarHidden(true, animated: false)
         }
 
-        context.coordinator.close = { [weak nav] in
-            nav?.dismiss(animated: true)
-        }
-
         root.loadViewIfNeeded()
         if legacyController != nil {
             // The legacy tab UI has its own tab bar and per-tab navigation
@@ -276,21 +323,9 @@ struct PenumbraToolHost: UIViewControllerRepresentable {
             PenumbraToolboxBridge.setCloseToolboxHandler({ [weak nav] in
                 nav?.dismiss(animated: true)
             }, onLegacyRootViewController: root)
-        } else {
-            root.navigationItem.leftBarButtonItem = UIBarButtonItem(
-                title: PenumbraL10n.t("Done", "完成"),
-                style: .plain,
-                target: context.coordinator,
-                action: #selector(Coordinator.closeTapped))
         }
         return nav
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
-
-    final class Coordinator: NSObject {
-        var close: (() -> Void)?
-
-        @objc func closeTapped() { close?() }
-    }
 }
