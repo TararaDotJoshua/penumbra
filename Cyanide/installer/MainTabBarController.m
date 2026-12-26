@@ -22,7 +22,13 @@ static const CGFloat kPopupPadding = 2.0;
 static const NSTimeInterval kSourcesRefreshInterval = 3 * 60 * 60; // 3 hours
 static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestamp";
 
+/// SwiftUI home panel (Cyanide/SemiJB/PenumbraHome.swift)
+@interface PenumbraHomeHost : NSObject
++ (UIViewController *)makeViewController;
+@end
+
 @interface MainTabBarController ()
+@property (nonatomic) BOOL penumbraPanelShown;
 @property (nonatomic, strong) QueuePopupBar *popupBar;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *popupBarConstraints;
 @property (nonatomic, strong) NSTimer *sourcesRefreshTimer;
@@ -171,6 +177,19 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
 
     [self setViewControllers:tabs animated:NO];
     self.selectedIndex = 0;
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    if (self.penumbraPanelShown) return;
+    if (self.presentedViewController) return;
+    self.penumbraPanelShown = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *panel = [PenumbraHomeHost makeViewController];
+        panel.modalPresentationStyle = UIModalPresentationFullScreen;
+        [self presentViewController:panel animated:NO completion:nil];
+    });
 }
 
 - (void)viewDidLayoutSubviews
