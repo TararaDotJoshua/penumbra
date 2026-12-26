@@ -98,16 +98,24 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
 - (void)installToolboxCloseButtonIfNeeded
 {
     if (!self.onCloseToolbox) return;
+    static const NSInteger kToolboxCloseButtonTag = 0xC105E;
     for (UIViewController *vc in self.viewControllers) {
         if (![vc isKindOfClass:UINavigationController.class]) continue;
         UIViewController *root = ((UINavigationController *)vc).viewControllers.firstObject;
-        if (!root || root.navigationItem.leftBarButtonItem) continue;
+        if (!root) continue;
+        UIBarButtonItem *left = root.navigationItem.leftBarButtonItem;
+        UIBarButtonItem *right = root.navigationItem.rightBarButtonItem;
+        if (left.tag == kToolboxCloseButtonTag || right.tag == kToolboxCloseButtonTag) continue;
         UIBarButtonItem *close =
             [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
                                                           target:self
                                                           action:@selector(toolboxCloseTapped)];
+        close.tag = kToolboxCloseButtonTag;
         close.accessibilityLabel = @"Close toolbox";
-        root.navigationItem.leftBarButtonItem = close;
+        // Some root screens (Settings, …) already use the left slot; take the
+        // right one there so the toolbox can always be dismissed.
+        if (!left) root.navigationItem.leftBarButtonItem = close;
+        else if (!right) root.navigationItem.rightBarButtonItem = close;
     }
 }
 

@@ -12,7 +12,6 @@
 #import "SettingsViewController.h"
 #import "tweaks/location_services.h"
 #import "installer/InstallProgressViewController.h"
-#import "UpdateChecker.h"
 #import "FileBrowserViewController.h"
 #import "Localization/CyanideLanguage.h"
 #import "Penumbra/PenumbraToolboxBridge.h"
@@ -1169,7 +1168,7 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
     UITabBarController *tab = (UITabBarController *)self.penumbraLegacyRoot;
     if (![tab isKindOfClass:UITabBarController.class] || tab.viewControllers.count == 0) return;
     self.didSelectInitialTab = YES;
-    tab.selectedIndex = 0; // Packages tab
+    tab.selectedIndex = 0; // Home tab (tab 0)
 }
 
 
@@ -1180,16 +1179,6 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
     // The scene may re-connect later, as its session was not necessarily discarded (see `application:didDiscardSceneSessions` instead).
 }
 
-
-- (void)runUpdateCheck {
-    // Penumbra: the window root is the SwiftUI home panel (not a tab bar
-    // controller), so present from the topmost VC of whatever is up.
-    UIViewController *presenter = [self topViewController];
-    if (!presenter) return;
-    // UpdateChecker walks `presentedViewController` to find the topmost VC and
-    // presents from there, so the update prompt surfaces above whatever is up.
-    [[UpdateChecker shared] checkForUpdatesIfNeededFrom:presenter];
-}
 
 - (void)sceneDidBecomeActive:(UIScene *)scene {
     cyanide_launch_trace("sceneDidBecomeActive: entry");
@@ -1219,10 +1208,8 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
             return; // Do not present an update prompt over this action's return.
         }
     }
-    // Runs every foreground; UpdateChecker enforces a per-process + 24-hour
-    // persisted throttle so the API isn't hammered.
-    // A shortcut run owns the screen: no update prompt over its log.
-    if (!self.actionInProgress && !self.pendingActionURL) [self runUpdateCheck];
+    // Penumbra: the app is pinned at 0.0.1 and upstream Cyanide updates are
+    // synced by the project, so there is no in-app update check here.
 }
 
 

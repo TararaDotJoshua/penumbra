@@ -258,6 +258,11 @@ struct PenumbraToolHost: UIViewControllerRepresentable {
         let nav = UINavigationController(rootViewController: root)
         nav.navigationBar.barStyle = .black
         nav.navigationBar.tintColor = UIColor(penumbraAccent)
+        if legacyController != nil {
+            // The legacy tab UI brings its own tab bar and per-tab navigation
+            // bars, so hide this outer bar instead of stacking two of them.
+            nav.setNavigationBarHidden(true, animated: false)
+        }
 
         context.coordinator.close = { [weak nav] in
             nav?.dismiss(animated: true)
