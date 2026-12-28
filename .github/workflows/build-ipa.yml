@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -11,6 +15,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The in-app changelog is generated from release tags.
+          fetch-depth: 0
+          fetch-tags: true
       - name: Show Xcode and SDK
         run: |
           xcode-select -p

@@ -5,8 +5,8 @@
 #   ./build.sh
 #
 # Result:
-#   build/Cyanide-<version>.ipa
-#   build/Cyanide.ipa -> Cyanide-<version>.ipa
+#   build/Penumbra-<version>.ipa
+#   build/Penumbra.ipa -> Penumbra-<version>.ipa
 #
 # Optional overrides:
 #   SDK=iphoneos26.2 ARCHS=arm64e IPHONEOS_DEPLOYMENT_TARGET=16.0 ./build.sh
