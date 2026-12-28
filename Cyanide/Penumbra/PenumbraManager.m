@@ -14,6 +14,18 @@
 extern uint64_t g_kernel_base;
 extern uint64_t g_kernel_slide;
 
+
+static NSString *PenumbraT(NSString *en, NSString *zh)
+{
+    static BOOL chinese = NO;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *lang = NSLocale.preferredLanguages.firstObject.lowercaseString ?: @"en";
+        chinese = [lang hasPrefix:@"zh"];
+    });
+    return chinese ? zh : en;
+}
+
 static NSString * const kPenumbraAutoActivateKey = @"AutoRunKexploit";
 // Main-thread guard: one activation attempt at a time (launch auto-activate
 // and the home Activate button share this).
@@ -104,22 +116,27 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
     BOOL active = [self isActivated];
 
     NSMutableString *s = [NSMutableString string];
-    [s appendFormat:@"设备：%@ (%@)\n", machine, build];
-    [s appendFormat:@"系统：iOS %@\n", ios];
-    [s appendFormat:@"漏洞窗口：%@\n", [self isVulnerableIOS] ? @"支持 (27.0–27.2.1)" : @"不支持（27.3+ 已修复）"];
-    [s appendFormat:@"精确 profile：%@\n", profile ?
-        [NSString stringWithFormat:@"命中 %@ / %@", profile[@"machine"], profile[@"build"]] :
-        @"未命中（该机型/build 暂不可用）"];
-    [s appendFormat:@"内核 R/W：%@\n", active ? @"已激活" : @"未激活"];
+    [s appendFormat:@"%@: %@ (%@)\n", PenumbraT(@"Device", @"设备"), machine, build];
+    [s appendFormat:@"%@: iOS %@\n", PenumbraT(@"System", @"系统"), ios];
+    [s appendFormat:@"%@: %@\n", PenumbraT(@"Supported range", @"漏洞窗口"),
+        [self isVulnerableIOS] ? PenumbraT(@"yes (27.0-27.2.1)", @"支持 (27.0–27.2.1)")
+                               : PenumbraT(@"no (fixed in 27.3+)", @"不支持（27.3+ 已修复）")];
+    [s appendFormat:@"%@: %@\n", PenumbraT(@"Profile", @"精确 profile"), profile ?
+        [NSString stringWithFormat:@"%@ / %@", profile[@"machine"], profile[@"build"]] :
+        PenumbraT(@"none for this device/build", @"未命中（该机型/build 暂不可用）")];
+    [s appendFormat:@"%@: %@\n", PenumbraT(@"Kernel R/W", @"内核 R/W"),
+        active ? PenumbraT(@"active", @"已激活") : PenumbraT(@"inactive", @"未激活")];
     if (active) {
-        [s appendFormat:@"kernel_base：0x%llx\n", (unsigned long long)g_kernel_base];
-        [s appendFormat:@"kernel_slide：0x%llx\n", (unsigned long long)g_kernel_slide];
+        [s appendFormat:@"kernel_base: 0x%llx\n", (unsigned long long)g_kernel_base];
+        [s appendFormat:@"kernel_slide: 0x%llx\n", (unsigned long long)g_kernel_slide];
         const char *pn = terminus_backend_profile_name();
-        [s appendFormat:@"后端：Terminus (%s)\n", pn ?: "?"];
+        [s appendFormat:@"%@: Terminus (%s)\n", PenumbraT(@"Backend", @"后端"), pn ?: "?"];
     }
-    [s appendFormat:@"自动激活：%@\n", [self autoActivate] ? @"开" : @"关"];
-    [s appendString:@"\n说明：半越狱不绕过 SPTM，重启后失效，需重新激活。\n"];
-    [s appendString:@"A12/A13 可配合 Momentarius 实现完整越狱；A14+ 仅限用户空间注入。\n"];
+    [s appendFormat:@"%@: %@\n", PenumbraT(@"Auto-activate", @"自动激活"),
+        [self autoActivate] ? PenumbraT(@"on", @"开") : PenumbraT(@"off", @"关")];
+    [s appendString:@"\n"];
+    [s appendString:PenumbraT(@"Semi-jailbreak: no SPTM bypass. A restart ends the session and you need to activate again.\n",
+                              @"说明：半越狱不绕过 SPTM，重启后失效，需重新激活。\n")];
     return s;
 }
 
@@ -142,7 +159,7 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
         return;
     }
     if (sPenumbraActivating) {
-        if (completion) completion(NO, @"内核访问正在激活中，请稍候。");
+        if (completion) completion(NO, PenumbraT(@"Activation is already in progress.", @"内核访问正在激活中，请稍候。"));
         return;
     }
     sPenumbraActivating = YES;
@@ -155,36 +172,36 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
             });
         };
         if (![self isVulnerableIOS]) {
-            if (progress) progress(@"[-] 系统不在 27.0–27.2.1 漏洞窗口内，终止。");
-            finish(NO, @"iOS 27.3 及以上已修复 ANE 漏洞，无法激活半越狱。");
+            if (progress) progress([@"[-] " stringByAppendingString:PenumbraT(@"This iOS version is outside 27.0-27.2.1.", @"系统不在 27.0–27.2.1 漏洞窗口内，终止。")]);
+            finish(NO, PenumbraT(@"iOS 27.3 and later are not supported.", @"iOS 27.3 及以上已修复 ANE 漏洞，无法激活半越狱。"));
             return;
         }
         if (![self matchedProfile]) {
-            if (progress) progress(@"[-] 未找到当前机型 + build 的精确 profile。");
+            if (progress) progress([@"[-] " stringByAppendingString:PenumbraT(@"No profile matches this device and build.", @"未找到当前机型 + build 的精确 profile。")]);
             finish(NO, [NSString stringWithFormat:
-                @"缺少 %@ / %@ 的 Terminus profile，请先补充对应 kernelcache 适配。",
+                PenumbraT(@"No Terminus profile for %@ / %@.", @"缺少 %@ / %@ 的 Terminus profile，请先补充对应 kernelcache 适配。"),
                 [self machineIdentifier], [self osBuild]]);
             return;
         }
         if ([self isActivated]) {
-            if (progress) progress(@"[+] 内核 R/W 已处于激活状态。");
+            if (progress) progress([@"[+] " stringByAppendingString:PenumbraT(@"Kernel access is already active.", @"内核 R/W 已处于激活状态。")]);
             finish(YES, [self statusReport]);
             return;
         }
 
-        if (progress) progress(@"[*] 初始化 Terminus ANE 内核读写原语...");
+        if (progress) progress([@"[*] " stringByAppendingString:PenumbraT(@"Starting Terminus kernel access...", @"初始化 Terminus ANE 内核读写原语...")]);
         int rc = kexploit_opa334();
         if (rc != 0) {
-            if (progress) progress(@"[-] 内核链初始化失败。");
-            finish(NO, @"Terminus 初始化失败，请查看日志确认 KASLR / ANE 阶段。");
+            if (progress) progress([@"[-] " stringByAppendingString:PenumbraT(@"Kernel initialization failed.", @"内核链初始化失败。")]);
+            finish(NO, PenumbraT(@"Terminus initialization failed. Check the log or restart the device.", @"Terminus 初始化失败，请查看日志确认 KASLR / ANE 阶段。"));
             return;
         }
         if (!kexploit_krw_ready()) {
-            if (progress) progress(@"[-] 内核 R/W 验证失败。");
-            finish(NO, @"KRW 会话未通过校验。");
+            if (progress) progress([@"[-] " stringByAppendingString:PenumbraT(@"Kernel read/write verification failed.", @"内核 R/W 验证失败。")]);
+            finish(NO, PenumbraT(@"Kernel read/write session did not verify.", @"KRW 会话未通过校验。"));
             return;
         }
-        if (progress) progress(@"[+] 内核 R/W 已就绪，半越狱激活成功。");
+        if (progress) progress([@"[+] " stringByAppendingString:PenumbraT(@"Kernel access is ready.", @"内核 R/W 已就绪，半越狱激活成功。")]);
         finish(YES, [self statusReport]);
     });
 }
@@ -199,11 +216,11 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
 + (void)applyInjectionWithCompletion:(void (^)(NSString *message))completion {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         if (![self isActivated]) {
-            completion(@"[-] 请先激活内核 R/W 再应用注入。");
+            completion([@"[-] " stringByAppendingString:PenumbraT(@"Activate kernel access first.", @"请先激活内核 R/W 再应用注入。")]);
             return;
         }
         settings_run_actions();
-        completion(@"[+] 已触发已启用的用户空间注入动作。");
+        completion([@"[+] " stringByAppendingString:PenumbraT(@"Applied the enabled tweaks.", @"已触发已启用的用户空间注入动作。")]);
     });
 }
 

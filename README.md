@@ -2,70 +2,62 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Penumbra is a **semi-jailbreak** for iOS 27.0 – 27.2.1, derived from
-[SemiJB27](https://github.com/mingzi88066/SemiJB27). It combines
-[Terminus](https://github.com/Revealer-team/Terminus) (ANE-based kernel
-read/write) with Cyanide's userland tweak injection, behind a rebuilt one-tap
-UI.
+Penumbra is a semi-jailbreak for iOS 27. It pairs the Terminus kernel
+read/write primitive with the Cyanide tweak layer: built-in SpringBoard
+tweaks, file and system tools, and a log, in a small native UI.
 
-- **One tap**: matches the exact device/build profile, resolves KASLR, brings
-  up the ANE kernel primitive and verifies kernel R/W.
-- **After activation**: kernel read/write, userland injection (SpringBoard /
-  app tweaks) and the bundled tool set become available.
-- **Semi-jailbreak**: no SPTM/PPL bypass, no bootstrap, no persistence. A
-  reboot ends the session; tap again to re-activate.
+It does **not** bypass SPTM/PPL, run unsigned code, install a bootstrap or
+write to the system volume. Kernel access lives in memory for the current
+boot; a respring or restart ends the session and you activate again.
 
-## Supported devices
+## Status
 
-Support is tied to an exact device and OS build. This build ships **17
-profiles**, all with kernel read/write capability and on-device validation:
+Based on [Cyanide-terminus](https://github.com/kolbicz/Cyanide-terminus)
+Beta 4 (2.0.3). Working on iPhone 16 (`iPhone17,3`), iOS 27.0.1 (`24A446`):
 
-| Device | Build | iOS |
-| --- | --- | --- |
-| iPhone 11 (`iPhone12,1`) | `24B156` / `24B119` | 27.2.1 / 27.2 |
-| iPhone 11 Pro (`iPhone12,3`) | `24B156` | 27.2.1 |
-| iPhone SE 2 (`iPhone12,8`) | `24A446` / `24B156` | 27.0.1 / 27.2.1 |
-| iPad mini A17 Pro (`iPad16,1`) | `24B156` | 27.2.1 |
-| iPhone 14 Pro Max (`iPhone15,3`) | `24B156` / `24B5089g` | 27.2.1 / 27.2 beta 2 |
-| iPhone 15 Pro (`iPhone16,1`) | `24B156` | 27.2.1 |
-| iPhone 15 Pro Max (`iPhone16,2`) | `24A446` | 27.0.1 |
-| iPhone 16e (`iPhone17,5`) | `24A446` | 27.0.1 |
-| iPhone 17 Pro (`iPhone18,1`) | `24A446` | 27.0.1 |
-| iPhone 17 Pro Max (`iPhone18,2`) | `24B156` | 27.2.1 |
-| iPhone 18 Pro (`iPhone19,2`) | `24A446` | 27.0.1 |
-| iPhone Duo (`iPhone19,4`) | `24A94425` / `24A94232` / `24B91034` | 27.1 / 27.1 / 27.2.1 |
+- Terminus ANE kernel read/write
+- One-shot SpringBoard RemoteCall tweaks (for example App Switcher Grid)
+- Process Viewer, System Info, File Browser and the other tools enabled on
+  iOS 27
 
-Unknown device/build pairs fail closed before the ANE initialisation.
-iOS 27.3 and later are not supported (the ANE parser bug is fixed there).
+Still disabled on iOS 27 (the app shows them with the reason):
+
+- Live tweaks: StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite, Themer,
+  SnowBoard Lite, LiveWP, Dynamic Stage Lite, FastLockX Lite, QuickLoader,
+  RepoTweaks
+- Features needing launchd or another process (Force Quit, Location
+  Simulator, JIT, App Decrypt, and similar)
+- iPad Dock and SpringBoard Tools
+
+Other device/build pairs follow the Terminus profiles shipped in
+`Cyanide/terminus/sources/krw/` and `Cyanide/terminus/device_profiles/`.
 
 ## Build
 
-GitHub Actions workflow **Build Penumbra IPA** (`macos-26-intel`) produces an
-unsigned IPA. Local build:
+Requires Xcode with the iOS 27 SDK.
+
+Unsigned IPA (arm64e):
 
 ```sh
-SDK=iphoneos ARCHS=arm64e ./build.sh
+./build.sh
+# build/Penumbra-2.0.3.ipa
 ```
 
-Output: `build/Penumbra-<version>.ipa` (arm64e, unsigned — sign it yourself).
-
-Bundle identifier: `com.sociart.penumbra` (extension:
-`com.sociart.penumbra.controls`).
+Or build from Xcode: scheme **Cyanide**, bundle identifier
+`com.sociart.penumbra`. Sign with your own certificate or sideload the
+unsigned IPA with AltStore/Sideloadly.
 
 ## Layout
 
-- `Cyanide/` — the app and tool set (UI: `Cyanide/SemiJB/PenumbraHome.swift`)
-- `Cyanide/terminus/` — embedded Terminus: sources, templates, device profiles
-- `Cyanide/kexploit/` — kernel exploit glue and the Terminus bridge
+- `Cyanide/` — app, UI (`Cyanide/Penumbra/`), tweaks and tools
+- `Cyanide/terminus/` — embedded Terminus kernel read/write
+- `Cyanide/kexploit/` — exploit glue and the Terminus backend
 
-## Credits and licence
+## Credits
 
-Penumbra is built on **[SemiJB27](https://github.com/mingzi88066/SemiJB27)**
-(the iOS 27 semi-jailbreak project that embeds Terminus and Cyanide), which in
-turn builds on:
+- [Terminus](https://github.com/Revealer-team/Terminus) — kernel read/write
+- [Cyanide-terminus](https://github.com/kolbicz/Cyanide-terminus) — tweak
+  layer and iOS 27 support
 
-- [Terminus](https://github.com/Revealer-team/Terminus) — GPL-3.0 (with the
-  Dopamine exception)
-- Cyanide — AGPL-3.0
-
-Penumbra follows the same licences.
+Cyanide's Terminus code is GPL-3.0 and the rest is AGPL-3.0; Penumbra keeps
+the same licences.
