@@ -1668,8 +1668,10 @@ static bool ds_lock_hit(uint64_t view, DSTCGPoint p, uint64_t *hit, char *out, s
     return true;
 }
 
-// Logs, for every Home Screen page, whether its tap catcher is still attached
-// and whether a tap on an empty spot reaches it. Changes nothing.
+// Logs, for the current Home Screen page, whether its tap catcher is still
+// attached and whether a tap on an empty spot reaches it. Changes nothing. One
+// page only: each takes about a second of SpringBoard's main thread, and the
+// refit above already verifies the size on all of them.
 void darksword_tweak_double_tap_check_in_session(const char *when)
 {
     uint64_t assocKey = r_sel("darkswordDoubleTapLockGesture");
@@ -1696,6 +1698,7 @@ void darksword_tweak_double_tap_check_in_session(const char *when)
     int reachable = 0, covered = 0, broken = 0, unknown = 0;
     for (uint64_t i = 0; i < count; i++) {
         uint64_t list = r_msg2_main(rootFC, "iconListViewAtIndex:", i, 0, 0, 0);
+        if (current ? list != current : i > 0) continue;
         if (!r_is_objc_ptr(list)) { unknown++; continue; }
         const char *mark = list == current ? " (current)" : "";
         uint64_t catcher = r_dlsym_call(R_TIMEOUT, "objc_getAssociatedObject",

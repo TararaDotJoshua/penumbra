@@ -8,17 +8,18 @@
 #import "SourcesViewController.h"
 #import "../SettingsViewController.h"
 #import "../ios27_availability.h"
+#import "../utils/file_access.h"
 #import "../tweaks/RepoTweaks.h"
 #import "../tweaks/remote_objc.h"
 #import "../LogTextView.h"
 
-static NSString * const kGitHubIssuesURL = @"https://github.com/kolbicz/cyanide/issues";
-static NSString * const kGitHubRepoURL   = @"https://github.com/kolbicz/cyanide";
+static NSString * const kGitHubIssuesURL = @"https://github.com/kolbicz/Cyanide-terminus/issues";
+static NSString * const kGitHubRepoURL   = @"https://github.com/kolbicz/Cyanide-terminus";
 
 static const CGFloat kMargin = 20.0;
 
-// The Home tools are off until they work properly on every supported device.
-// Set to YES to bring them back.
+// NO: the Tools card also points to Packages. Each tool's own button follows
+// ios27_unavailable_tool.
 static const BOOL kHomeToolsAvailable = NO;
 
 @interface HomeViewController ()
@@ -26,6 +27,8 @@ static const BOOL kHomeToolsAvailable = NO;
 @property (nonatomic, strong) UIStackView *stack;
 @property (nonatomic, weak) UIView *heroView;
 @property (nonatomic, weak) CAGradientLayer *heroGrad;
+@property (nonatomic, weak) UIStackView *quickRow;
+@property (nonatomic) CGFloat quickTitleWidth;   // widest title in quickRow
 @end
 
 @implementation HomeViewController
@@ -226,6 +229,7 @@ static const BOOL kHomeToolsAvailable = NO;
     tagline.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
     tagline.textColor = UIColor.whiteColor;
     tagline.textAlignment = NSTextAlignmentCenter;
+    tagline.numberOfLines = 0;   // longer in other languages
     [hero addSubview:tagline];
 
     UILabel *sub = [[UILabel alloc] init];
@@ -234,6 +238,7 @@ static const BOOL kHomeToolsAvailable = NO;
     sub.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
     sub.textColor = [UIColor colorWithWhite:1.0 alpha:0.65];
     sub.textAlignment = NSTextAlignmentCenter;
+    sub.numberOfLines = 0;
     [hero addSubview:sub];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -242,10 +247,12 @@ static const BOOL kHomeToolsAvailable = NO;
         [icon.widthAnchor    constraintEqualToConstant:48.0],
         [icon.heightAnchor   constraintEqualToConstant:48.0],
 
-        [tagline.centerXAnchor  constraintEqualToAnchor:hero.centerXAnchor],
+        [tagline.leadingAnchor  constraintEqualToAnchor:hero.leadingAnchor constant:16.0],
+        [tagline.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-16.0],
         [tagline.topAnchor      constraintEqualToAnchor:icon.bottomAnchor constant:10.0],
 
-        [sub.centerXAnchor  constraintEqualToAnchor:hero.centerXAnchor],
+        [sub.leadingAnchor  constraintEqualToAnchor:hero.leadingAnchor constant:16.0],
+        [sub.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-16.0],
         [sub.topAnchor      constraintEqualToAnchor:tagline.bottomAnchor constant:4.0],
         [sub.bottomAnchor   constraintEqualToAnchor:hero.bottomAnchor constant:-18.0],
     ]];
@@ -258,6 +265,15 @@ static const BOOL kHomeToolsAvailable = NO;
 - (void)viewDidLayoutSubviews
 {
     [super viewDidLayoutSubviews];
+    // Stack the two cards when a title wouldn't fit beside the other one, even
+    // slightly smaller. 98 is the card's icon, chevron and spacing.
+    CGFloat half = (self.view.bounds.size.width - kMargin * 2 - self.quickRow.spacing) / 2;
+    UILayoutConstraintAxis axis = half < 98.0 + self.quickTitleWidth * 0.8
+        ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+    if (self.quickRow && self.quickRow.axis != axis) {
+        self.quickRow.axis = axis;
+        [self.view layoutIfNeeded];
+    }
     if (self.heroGrad && self.heroView) {
         self.heroGrad.frame = self.heroView.bounds;
     }
@@ -271,6 +287,8 @@ static const BOOL kHomeToolsAvailable = NO;
     row.axis = UILayoutConstraintAxisHorizontal;
     row.spacing = 12.0;
     row.distribution = UIStackViewDistributionFillEqually;
+    self.quickRow = row;
+    self.quickTitleWidth = 0;
 
     [row addArrangedSubview:[self actionCard:@"Packages"
                                        icon:@"shippingbox.fill"
@@ -317,6 +335,10 @@ static const BOOL kHomeToolsAvailable = NO;
     lbl.text = title;
     lbl.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
     lbl.textColor = UIColor.labelColor;
+    self.quickTitleWidth = MAX(self.quickTitleWidth, lbl.intrinsicContentSize.width);
+    lbl.adjustsFontSizeToFitWidth = YES;   // one word: smaller reads better than split
+    lbl.minimumScaleFactor = 0.7;
+    [lbl setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [card addSubview:lbl];
 
     UIImageView *chev = [[UIImageView alloc] initWithImage:
@@ -324,6 +346,8 @@ static const BOOL kHomeToolsAvailable = NO;
                withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11.0 weight:UIImageSymbolWeightBold]]];
     chev.translatesAutoresizingMaskIntoConstraints = NO;
     chev.tintColor = UIColor.tertiaryLabelColor;
+    [chev setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [chev setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [card addSubview:chev];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -336,6 +360,7 @@ static const BOOL kHomeToolsAvailable = NO;
         [iv.centerYAnchor constraintEqualToAnchor:iconCircle.centerYAnchor],
         [lbl.leadingAnchor constraintEqualToAnchor:iconCircle.trailingAnchor constant:12.0],
         [lbl.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
+        [lbl.trailingAnchor constraintLessThanOrEqualToAnchor:chev.leadingAnchor constant:-6.0],
         [chev.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
         [chev.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
     ]];
@@ -373,8 +398,14 @@ static const BOOL kHomeToolsAvailable = NO;
     NSString *version = [latest[@"version"] isKindOfClass:NSString.class] ? latest[@"version"] : nil;
     NSArray *changes = [latest[@"changes"] isKindOfClass:NSArray.class] ? latest[@"changes"] : nil;
 
-    UILabel *header = [self sectionHeader:version.length
-        ? [NSString stringWithFormat:@"What's New in %@", [version hasPrefix:@"v"] ? [version substringFromIndex:1] : version]
+    // Other languages: the translated "What's New" plus the version.
+    NSString *whatsNew = CyanideLocalized(@"What's New");
+    BOOL translated = ![whatsNew isEqualToString:@"What's New"];
+    NSString *number = [version hasPrefix:@"v"] ? [version substringFromIndex:1] : version;
+    UILabel *header = [self sectionHeader:version.length && translated
+        ? [NSString stringWithFormat:@"%@ · %@", whatsNew, number]
+        : version.length
+        ? [NSString stringWithFormat:@"What's New in %@", number]
         : @"What's New"];
     [s addArrangedSubview:header];
     [s setCustomSpacing:18.0 afterView:header];
@@ -391,7 +422,8 @@ static const BOOL kHomeToolsAvailable = NO;
     // The whole card opens Settings → What's New; this row says so.
     UIButton *all = [UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
-    cfg.title = shown ? @"See All Changes" : @"See This Version's Changes";
+    // Configuration titles don't pass through the translation hooks.
+    cfg.title = CyanideLocalized(shown ? @"See All Changes" : @"See This Version's Changes");
     cfg.image = [UIImage systemImageNamed:@"chevron.right"
                         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12.0 weight:UIImageSymbolWeightSemibold]];
     cfg.imagePlacement = NSDirectionalRectEdgeTrailing;
@@ -424,11 +456,13 @@ static const BOOL kHomeToolsAvailable = NO;
                                             color:UIColor.systemBlueColor
                                               sel:@selector(openPackagesTab)]];
     }
-    [s addArrangedSubview:[self toolButton:@"Process Viewer"
-                                     sub:@"See and quit running processes"
-                                    icon:@"list.bullet.rectangle.fill"
-                                   color:UIColor.systemIndigoColor
-                                     sel:@selector(openProcessViewer)]];
+    // Needs no kernel access either.
+    [s addArrangedSubview:[self button:@"Process Viewer"
+                                   sub:@"Inspect processes without kernel access"
+                                  icon:@"list.bullet.rectangle.fill"
+                                 color:UIColor.systemIndigoColor
+                                   sel:@selector(openProcessViewer)
+                             available:YES]];
     // Needs no kernel access on iOS 27, so it doesn't wait for the other tools.
     [s addArrangedSubview:[self button:@"File Browser"
                                    sub:@"Browse files and edit plists"
@@ -436,30 +470,28 @@ static const BOOL kHomeToolsAvailable = NO;
                                  color:UIColor.systemBlueColor
                                    sel:@selector(openFileBrowser)
                              available:!ios27_unavailable_tool(@"filebrowser")]];
-    [s addArrangedSubview:[self toolButton:@"Daemon Manager"
-                                     sub:@"Turn system services off and on"
-                                    icon:@"gearshape.2.fill"
-                                   color:UIColor.systemTealColor
-                                     sel:@selector(openDaemons)]];
-    [s addArrangedSubview:[self toolButton:@"Cache Cleaner"
-                                     sub:@"Free space from app caches"
-                                    icon:@"trash.fill"
-                                   color:UIColor.systemCyanColor
-                                     sel:@selector(openCleaner)]];
-    [s addArrangedSubview:[self toolButton:@"System Info"
-                                     sub:@"Battery, uptime, kernel access, storage"
-                                    icon:@"info.circle.fill"
-                                   color:UIColor.systemGreenColor
-                                     sel:@selector(openSystemInfo)]];
+    [s addArrangedSubview:[self button:@"Daemon Manager"
+                                   sub:@"Turn system services off and on"
+                                  icon:@"gearshape.2.fill"
+                                 color:UIColor.systemTealColor
+                                   sel:@selector(openDaemons)
+                             available:!ios27_unavailable_tool(@"daemons")]];
+    [s addArrangedSubview:[self button:file_access_applies() ? @"System Cleanup" : @"Cache Cleaner"
+                                   sub:file_access_applies() ? @"Delete crash logs" : @"Crash logs and app caches"
+                                  icon:@"trash.fill"
+                                 color:UIColor.systemCyanColor
+                                   sel:@selector(openCleaner)
+                             available:!ios27_unavailable_tool(@"cleaner")]];
+    [s addArrangedSubview:[self button:@"System Info"
+                                   sub:@"Battery, uptime, kernel access, storage"
+                                  icon:@"info.circle.fill"
+                                 color:UIColor.systemGreenColor
+                                   sel:@selector(openSystemInfo)
+                             available:!ios27_unavailable_tool(@"sysinfo")]];
     return card;
 }
 
-// A Tools row. While the tools are off it is dimmed, says so and ignores taps.
-- (UIView *)toolButton:(NSString *)title sub:(NSString *)sub icon:(NSString *)iconName color:(UIColor *)color sel:(SEL)sel
-{
-    return [self button:title sub:sub icon:iconName color:color sel:sel available:kHomeToolsAvailable];
-}
-
+// A Tools row. While the tool is off it is dimmed, says so and ignores taps.
 - (UIView *)button:(NSString *)title sub:(NSString *)sub icon:(NSString *)iconName color:(UIColor *)color
                sel:(SEL)sel available:(BOOL)available
 {
@@ -528,34 +560,43 @@ static const BOOL kHomeToolsAvailable = NO;
     t.text = title;
     t.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
     t.textColor = UIColor.labelColor;
-    [btn addSubview:t];
+    t.numberOfLines = 0;
 
     UILabel *d = [[UILabel alloc] init];
     d.translatesAutoresizingMaskIntoConstraints = NO;
     d.text = sub;
     d.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
     d.textColor = UIColor.secondaryLabelColor;
-    [btn addSubview:d];
+    d.numberOfLines = 0;
+
+    // Long texts wrap before the chevron and make the row taller.
+    UIStackView *texts = [[UIStackView alloc] initWithArrangedSubviews:@[ t, d ]];
+    texts.translatesAutoresizingMaskIntoConstraints = NO;
+    texts.axis = UILayoutConstraintAxisVertical;
+    texts.spacing = 2.0;
+    [btn addSubview:texts];
 
     UIImageView *chev = [[UIImageView alloc] initWithImage:
         [UIImage systemImageNamed:@"chevron.right"
                withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12.0 weight:UIImageSymbolWeightBold]]];
     chev.translatesAutoresizingMaskIntoConstraints = NO;
     chev.tintColor = [color colorWithAlphaComponent:0.6];
+    [chev setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [chev setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [btn addSubview:chev];
 
     [NSLayoutConstraint activateConstraints:@[
-        [btn.heightAnchor   constraintEqualToConstant:64.0],
+        [btn.heightAnchor   constraintGreaterThanOrEqualToConstant:64.0],
         [dot.leadingAnchor  constraintEqualToAnchor:btn.leadingAnchor constant:14.0],
         [dot.centerYAnchor  constraintEqualToAnchor:btn.centerYAnchor],
         [dot.widthAnchor    constraintEqualToConstant:36.0],
         [dot.heightAnchor   constraintEqualToConstant:36.0],
         [iv.centerXAnchor   constraintEqualToAnchor:dot.centerXAnchor],
         [iv.centerYAnchor   constraintEqualToAnchor:dot.centerYAnchor],
-        [t.leadingAnchor    constraintEqualToAnchor:dot.trailingAnchor constant:12.0],
-        [t.bottomAnchor     constraintEqualToAnchor:btn.centerYAnchor constant:0.0],
-        [d.leadingAnchor    constraintEqualToAnchor:t.leadingAnchor],
-        [d.topAnchor        constraintEqualToAnchor:t.bottomAnchor constant:2.0],
+        [texts.leadingAnchor  constraintEqualToAnchor:dot.trailingAnchor constant:12.0],
+        [texts.trailingAnchor constraintEqualToAnchor:chev.leadingAnchor constant:-8.0],
+        [texts.centerYAnchor  constraintEqualToAnchor:btn.centerYAnchor],
+        [texts.topAnchor      constraintGreaterThanOrEqualToAnchor:btn.topAnchor constant:10.0],
         [chev.trailingAnchor constraintEqualToAnchor:btn.trailingAnchor constant:-14.0],
         [chev.centerYAnchor  constraintEqualToAnchor:btn.centerYAnchor],
     ]];

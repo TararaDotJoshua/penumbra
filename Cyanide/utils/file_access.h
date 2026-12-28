@@ -23,3 +23,7 @@ BOOL file_access_ensure_path(NSString *path);
 // itself, for one). The names of the known ones that open, or nil if this
 // isn't such a folder. Blocking.
 NSArray<NSString *> *file_access_known_children(NSString *path);
+
+// WQ Files covers app data, caches and backups on iOS 27 without the exploit;
+// the File Browser and System Cleanup point there.
+#define kWQFilesURL @"https://github.com/kolbicz/WQFiles"

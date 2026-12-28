@@ -4,6 +4,7 @@
 // LICENSE-Terminus-GPL-3.0.txt in Cyanide/terminus.
 
 #import "target_profile.h"
+#import "build_alias.h"
 
 #import "krw.h"
 
@@ -4253,7 +4254,8 @@ static const KRWTargetProfile kProfiles[] = {
         // addresses from target_profile.py on that shared kernel.
         // Carrier/template geometry follows the existing same-build
         // A15 reference row. RemoteCall 24B156A15_7 (PID hash 0xfffffff00add42d8).
-        // Not run on hardware.
+        // Terminus kernel R/W validated on hardware (issue #123); no Cyanide
+        // tweak run on this phone yet.
         .identifier = "iphone14,7-24B156",
         .machine = "iPhone14,7",
         .build = "24B156",
@@ -6902,6 +6904,8 @@ static const KRWTargetProfile kProfiles[] = {
 
 const KRWTargetProfile *KRWTargetProfileFind(NSString *machine,
                                              NSString *build) {
+    if (!machine.length || !build.length) return NULL;
+    build = @(KRWOffsetsBuild(machine.UTF8String, build.UTF8String));
     for (size_t i = 0; i < sizeof(kProfiles) / sizeof(kProfiles[0]); ++i) {
         const KRWTargetProfile *profile = &kProfiles[i];
         if ([machine isEqualToString:@(profile->machine)] &&

@@ -178,6 +178,14 @@ bool nano_registry_load(nano_registry_values *out_values, bool *out_present)
     if (!out_values) return false;
     if (out_present) *out_present = false;
 
+    // Loading is a read of /var/mobile/Library/Preferences, but the app's
+    // sandbox still denies that folder until the root extension is consumed.
+    // The callers' live/parked KRW gate does not lift the sandbox by itself.
+    if (!nano_registry_prepare_sandbox()) {
+        printf("[NANO] load: no /private/var access\n");
+        return false;
+    }
+
     BOOL existed = NO;
     NSMutableDictionary *plist = nano_registry_read_plist(&existed);
     if (!plist) {

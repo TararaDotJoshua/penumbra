@@ -85,12 +85,38 @@
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Crash logs and app caches</key>
+		<string>クラッシュログとアプリのキャッシュ</string>
+		<key>Delete crash logs</key>
+		<string>クラッシュログを削除</string>
+		<key>Inspect processes without kernel access</key>
+		<string>カーネルアクセスなしでプロセスを確認</string>
 		<key>Invalid request.</key>
 		<string>無効なリクエストです。</string>
 		<key>Another Location Services request came first.</key>
 		<string>別の位置情報サービスのリクエストが先に届きました。</string>
 		<key>A newer Location Services request replaced this one.</key>
 		<string>新しい位置情報サービスのリクエストに置き換えられました。</string>
+		<key>Crash logs can only be read with kernel access. Tap here to run Terminus.</key>
+		<string>クラッシュログの読み取りにはカーネルアクセスが必要です。ここをタップしてTerminusを実行してください。</string>
+		<key>Connecting to SpringBoard. This can take about a minute. Keep Cyanide open.</key>
+		<string>SpringBoardに接続中です。1分ほどかかることがあります。Cyanideを開いたままにしてください。</string>
+		<key>Reading the current value…</key>
+		<string>現在の値を読み取り中…</string>
+		<key>Allow Updates Again</key>
+		<string>アップデートを再び許可</string>
+		<key>Block Updates</key>
+		<string>アップデートをブロック</string>
+		<key>Updates are allowed again. Restart the device to finish.</key>
+		<string>アップデートが再び許可されました。完了するにはデバイスを再起動してください。</string>
+		<key>Updates are blocked after a restart. An update message that is already shown can stay.</key>
+		<string>再起動後にアップデートがブロックされます。すでに表示されているアップデートのメッセージは残ることがあります。</string>
+		<key>Updates are blocked. This works from the next restart on.</key>
+		<string>アップデートはブロックされています。次回の再起動から有効になります。</string>
+		<key>Updates are not blocked.</key>
+		<string>アップデートはブロックされていません。</string>
+		<key>System Cleanup</key>
+		<string>システムクリーンアップ</string>
 		<key>The Location Services request was superseded before it finished.</key>
 		<string>位置情報サービスのリクエストは完了前に置き換えられました。</string>
 		<key>The Location Services retry was superseded before it finished.</key>
@@ -101,52 +127,6 @@
 		<string>Cyanideに保存されたカーネルアクセスがありません（再起動後など）。Cyanideを開いて一度実行してから、もう一度お試しください。</string>
 		<key>(no information)</key>
 		<string>（情報なし）</string>
-		<key>Every app, every speed</key>
-		<string>すべてのApp、すべての速度</string>
-		<key>Apps scroll at 120 Hz even when slow, where iOS picks 48 to 80. Uses more battery while scrolling.</key>
-		<string>ゆっくりでも120 Hzでスクロールします（iOSは48〜80を選びます）。スクロール中の電池消費が増えます。</string>
-		<key>Cyanide itself: Every speed</key>
-		<string>Cyanide自体: すべての速度</string>
-		<key>Cyanide itself: Apple's speeds</key>
-		<string>Cyanide自体: Appleの設定</string>
-		<key>Set when an app is opened. Close and reopen apps, and Cyanide, after a run.</key>
-		<string>Appを開いたときに適用されます。実行後にAppとCyanideを閉じて開き直してください。</string>
-		<key>Always hold 120 Hz</key>
-		<string>常に120 Hzを維持</string>
-		<key>Also when nothing is touched. May stop the display from slowing down and uses more battery.</key>
-		<string>触れていないときも維持します。画面の周波数が下がらなくなり、バッテリー消費が増えることがあります。</string>
-		<key>120 Hz is requested for 5 seconds each time a touch starts or ends. Then iOS decides again, so the display can slow down. With "Every app, every speed", apps also ask for 120 Hz whenever they scroll, and the 60 Hz limit for apps that don't declare 120 Hz is lifted. Games and videos that ask for 60 or less, and Low Power Mode, stay as they are. A respring ends both. An option for fast animations stays on until you restore the normal frame rate here or reboot.</key>
-		<string>タッチの開始時と終了時に、5秒間120 Hzを要求します。その後はiOSに任せるため、画面は低速に戻れます。「すべてのApp、すべての速度」をオンにすると、Appはスクロールするたびに120 Hzを要求し、120 Hz対応を宣言していないAppの60 Hz制限も解除されます。60以下を要求するゲームや動画、低電力モードは変わりません。Respringで両方とも終了します。高速アニメーション用のオプションは、ここで通常のフレームレートに戻すか再起動するまで有効です。</string>
-		<key>iPhones often scroll at 80 Hz or less. This requests 120 Hz for 5 seconds each time a touch starts or ends, and apps opened afterwards scroll at 120 Hz at every speed. With nothing moving, the display is left to iOS, so it can slow down and save power.
-
-Lasts until the next respring. ProMotion displays only.</key>
-		<string>iPhoneのスクロールは80 Hz以下になることがよくあります。この機能はタッチの開始時と終了時に5秒間120 Hzを要求し、その後に開いたAppはどの速度でも120 Hzでスクロールします。何も動いていないときはiOSに任せるため、画面は低速になり電力を節約できます。
-
-次のRespringまで有効です。ProMotionディスプレイのみ。</string>
-		<key>Scroll at 120 Hz instead of 80</key>
-		<string>80 Hzではなく120 Hzでスクロール</string>
-		<key>120 Hz ProMotion</key>
-		<string>120 Hz ProMotion</string>
-		<key>120 Hz: Not confirmed</key>
-		<string>120 Hz：未確認</string>
-		<key>Not confirmed</key>
-		<string>未確認</string>
-		<key>120 Hz: Off</key>
-		<string>120 Hz：オフ</string>
-		<key>120 Hz: On</key>
-		<string>120 Hz：オン</string>
-		<key>Only checked on iOS 27.0.1 (24A446).</key>
-		<string>iOS 27.0.1（24A446）でのみ確認済みです。</string>
-		<key>Restore Normal Frame Rate</key>
-		<string>通常のフレームレートに戻す</string>
-		<key>Stays on after Cyanide closes, until a respring.</key>
-		<string>Cyanideを閉じても、SpringBoardを再起動するまで有効です。</string>
-		<key>Turn it on in the Installer.</key>
-		<string>インストーラでオンにしてください。</string>
-		<key>Turns off with the next run.</key>
-		<string>次回の実行時にオフになります。</string>
-		<key>Your settings apply with the next run.</key>
-		<string>設定は次回の実行時に適用されます。</string>
 		<key>12h time</key>
 		<string>12時間表示</string>
 		<key>24h time</key>

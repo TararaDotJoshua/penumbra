@@ -42,4 +42,9 @@ Renamed:
 
 Outside this folder, these Cyanide files adapt parts of Terminus's RemoteCall
 demo (demo/app/): Cyanide/TaskRop/RemoteCall.m, Thread.m, Thread.h and VM.m, and
-Cyanide/kexploit/kutils.m. Those parts remain under GPL-3.0.
+Cyanide/kexploit/kutils.m. Cyanide/kexploit/terminus_sbx.m adapts Terminus's
+sandbox_token.m sandbox-extension token method (via 34306/FilzaJailed27,
+terminus/krw/sandbox_token.m; original idea by CrazyMind90) and its APFS inode
+owner-write pattern, using Cyanide's terminus_backend_* KRW interface so it
+also works when the KRW carrier lives in the persistence helper. Those parts
+remain under GPL-3.0.

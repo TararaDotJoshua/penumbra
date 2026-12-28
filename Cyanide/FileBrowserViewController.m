@@ -38,10 +38,12 @@ static void fb_suppress_popup_bar(UIViewController *vc, BOOL suppressed)
 // user mobile, so Unix permissions still apply.
 static _Atomic(bool) g_fb_write_enabled = false;
 
-// Root Access goes through launchd, which iOS 27 doesn't have yet.
+// Root Access goes through launchd before iOS 27; on Terminus targets on iOS 27
+// it reads locally after lifting Cyanide's sandbox with root tokens (only for
+// paths mobile couldn't already open — ordinary folders still use hotd0g).
 static BOOL fb_root_access_on(void)
 {
-    return !file_access_applies() &&
+    return settings_root_browser_available() &&
            [NSUserDefaults.standardUserDefaults boolForKey:kSettingsFileBrowserRootAccess];
 }
 
@@ -2654,6 +2656,11 @@ static const NSUInteger kFBSizeShownItems = 100;
 
 @end
 
+static void fb_open_wq_files(void)
+{
+    [UIApplication.sharedApplication openURL:[NSURL URLWithString:kWQFilesURL] options:@{} completionHandler:nil];
+}
+
 @implementation FileBrowserViewController
 
 - (instancetype)initWithPath:(NSString *)path
@@ -2686,8 +2693,53 @@ static const NSUInteger kFBSizeShownItems = 100;
 
     self.refreshControl = [UIRefreshControl new];
     [self.refreshControl addTarget:self action:@selector(pullToRefresh) forControlEvents:UIControlEventValueChanged];
+    [self addWQFilesNote];
     [self reload];
     [self lookUpContainer];
+}
+
+// iOS 27: a note above the first folder about WQ Files, which does more with
+// app data. The same link stays in the ⋯ menu of every folder.
+- (void)addWQFilesNote
+{
+    if (!file_access_applies()) return;
+    for (UIViewController *vc in self.navigationController.viewControllers)
+        if (vc != self && [vc isKindOfClass:FileBrowserViewController.class]) return;
+    UIButtonConfiguration *cfg = [UIButtonConfiguration grayButtonConfiguration];
+    cfg.title = @"Working with app data?";
+    cfg.subtitle = @"WQ Files also backs up and restores app data and cleans app caches. Get it on GitHub.";
+    cfg.image = [UIImage systemImageNamed:@"arrow.up.right.square"];
+    cfg.imagePadding = 10;
+    cfg.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
+    UIButton *note = [UIButton buttonWithConfiguration:cfg primaryAction:
+        [UIAction actionWithHandler:^(UIAction *a) { fb_open_wq_files(); }]];
+    note.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    note.accessibilityTraits = UIAccessibilityTraitLink;
+    note.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *header = [UIView new];
+    [header addSubview:note];
+    NSLayoutConstraint *trailing = [note.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-16];
+    NSLayoutConstraint *bottom = [note.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-8];
+    trailing.priority = bottom.priority = UILayoutPriorityRequired - 1;   // the header starts at zero size
+    [NSLayoutConstraint activateConstraints:@[
+        [note.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:16],
+        [note.topAnchor constraintEqualToAnchor:header.topAnchor constant:8], trailing, bottom,
+    ]];
+    self.tableView.tableHeaderView = header;
+}
+
+- (void)viewDidLayoutSubviews
+{
+    [super viewDidLayoutSubviews];
+    UIView *header = self.tableView.tableHeaderView;
+    CGFloat width = self.tableView.bounds.size.width;
+    if (!header || width <= 0) return;
+    CGFloat height = ceil([header systemLayoutSizeFittingSize:CGSizeMake(width, 0)
+                                withHorizontalFittingPriority:UILayoutPriorityRequired
+                                      verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height);
+    if (fabs(header.frame.size.height - height) < 0.5 && fabs(header.frame.size.width - width) < 0.5) return;
+    header.frame = CGRectMake(0, 0, width, height);
+    self.tableView.tableHeaderView = header;
 }
 
 - (void)pullToRefresh
@@ -2895,8 +2947,12 @@ static const NSUInteger kFBSizeShownItems = 100;
             option(@"Inaccessible Items", kSettingsFileBrowserShowInaccessible),
         ]],
         [UIMenu menuWithTitle:@"Access" image:nil identifier:nil options:UIMenuOptionsDisplayInline
-                     children:file_access_applies() ? @[]
-                         : @[ option(@"Root Access (read-only)", kSettingsFileBrowserRootAccess) ]],
+                     children:settings_root_browser_available()
+                         ? @[ option(@"Root Access (read-only)", kSettingsFileBrowserRootAccess) ] : @[]],
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline
+                     children:file_access_applies() ? @[
+            [UIAction actionWithTitle:@"WQ Files on GitHub" image:[UIImage systemImageNamed:@"arrow.up.right.square"]
+                           identifier:nil handler:^(UIAction *x) { fb_open_wq_files(); }] ] : @[]],
     ]];
     UIBarButtonItem *go = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"ellipsis.circle"]
                                                             menu:optionsMenu];
@@ -3346,7 +3402,8 @@ static const NSUInteger kFBSizeShownItems = 100;
             else if (code == ENOTDIR)
                 status = @"Not a folder.";
             else if (code == EACCES || code == EPERM || err.code == NSFileReadNoPermissionError)
-                status = file_access_applies() ? @"iOS doesn't let Cyanide open this folder."
+                status = (file_access_applies() && !settings_root_browser_available())
+                    ? @"iOS doesn't let Cyanide open this folder."
                     : @"Permission denied. Turn on Root Access (read-only) in the ⋯ menu to read it as root.";
             else
                 status = err.localizedDescription ?: @"Couldn't read this folder.";
@@ -3526,6 +3583,8 @@ static const NSUInteger kFBSizeShownItems = 100;
 // Cache Cleaner may take it as a custom target; nil otherwise.
 - (NSString *)cleanerRelativePathFor:(FBEntry *)e
 {
+    // The cleaner takes system files only on iOS 27, no app folders.
+    if (file_access_applies()) return nil;
     FBAppContainer *c = self.container;
     if (!c || c.kind != FBContainerKindData || !c.identifier.length || e.isSymlink || e.viaRoot) return nil;
     if (!e.isDirectory && !S_ISREG(e.mode)) return nil;

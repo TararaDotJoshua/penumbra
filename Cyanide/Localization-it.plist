@@ -85,12 +85,38 @@
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Crash logs and app caches</key>
+		<string>Log dei crash e cache delle app</string>
+		<key>Delete crash logs</key>
+		<string>Elimina i log dei crash</string>
+		<key>Inspect processes without kernel access</key>
+		<string>Esamina i processi senza accesso al kernel</string>
 		<key>Invalid request.</key>
 		<string>Richiesta non valida.</string>
 		<key>Another Location Services request came first.</key>
 		<string>Un'altra richiesta di localizzazione è arrivata prima.</string>
 		<key>A newer Location Services request replaced this one.</key>
 		<string>Una richiesta di localizzazione più recente ha sostituito questa.</string>
+		<key>Crash logs can only be read with kernel access. Tap here to run Terminus.</key>
+		<string>I log dei crash si possono leggere solo con l’accesso al kernel. Tocca qui per eseguire Terminus.</string>
+		<key>Connecting to SpringBoard. This can take about a minute. Keep Cyanide open.</key>
+		<string>Connessione a SpringBoard. Può richiedere circa un minuto. Tieni aperto Cyanide.</string>
+		<key>Reading the current value…</key>
+		<string>Lettura del valore attuale…</string>
+		<key>Allow Updates Again</key>
+		<string>Consenti di nuovo gli aggiornamenti</string>
+		<key>Block Updates</key>
+		<string>Blocca aggiornamenti</string>
+		<key>Updates are allowed again. Restart the device to finish.</key>
+		<string>Gli aggiornamenti sono di nuovo consentiti. Riavvia il dispositivo per terminare.</string>
+		<key>Updates are blocked after a restart. An update message that is already shown can stay.</key>
+		<string>Gli aggiornamenti saranno bloccati dopo un riavvio. Un messaggio di aggiornamento già visibile può restare.</string>
+		<key>Updates are blocked. This works from the next restart on.</key>
+		<string>Gli aggiornamenti sono bloccati. Il blocco vale dal prossimo riavvio.</string>
+		<key>Updates are not blocked.</key>
+		<string>Gli aggiornamenti non sono bloccati.</string>
+		<key>System Cleanup</key>
+		<string>Pulizia del sistema</string>
 		<key>The Location Services request was superseded before it finished.</key>
 		<string>La richiesta di localizzazione è stata sostituita prima di terminare.</string>
 		<key>The Location Services retry was superseded before it finished.</key>
@@ -101,52 +127,6 @@
 		<string>Cyanide non ha un accesso al kernel salvato (ad esempio dopo un riavvio). Apri Cyanide, eseguilo una volta e riprova.</string>
 		<key>(no information)</key>
 		<string>(nessuna informazione)</string>
-		<key>Every app, every speed</key>
-		<string>Tutte le app, a ogni velocità</string>
-		<key>Apps scroll at 120 Hz even when slow, where iOS picks 48 to 80. Uses more battery while scrolling.</key>
-		<string>Le app scorrono a 120 Hz anche lentamente, dove iOS sceglie da 48 a 80. Consuma più batteria durante lo scorrimento.</string>
-		<key>Cyanide itself: Every speed</key>
-		<string>Cyanide: ogni velocità</string>
-		<key>Cyanide itself: Apple's speeds</key>
-		<string>Cyanide: valori di Apple</string>
-		<key>Set when an app is opened. Close and reopen apps, and Cyanide, after a run.</key>
-		<string>Si applica all'apertura di un'app. Chiudi e riapri le app, e Cyanide, dopo un'esecuzione.</string>
-		<key>Always hold 120 Hz</key>
-		<string>Mantieni sempre 120 Hz</string>
-		<key>Also when nothing is touched. May stop the display from slowing down and uses more battery.</key>
-		<string>Anche senza toccare lo schermo. Il display potrebbe non rallentare più e consuma più batteria.</string>
-		<key>120 Hz is requested for 5 seconds each time a touch starts or ends. Then iOS decides again, so the display can slow down. With "Every app, every speed", apps also ask for 120 Hz whenever they scroll, and the 60 Hz limit for apps that don't declare 120 Hz is lifted. Games and videos that ask for 60 or less, and Low Power Mode, stay as they are. A respring ends both. An option for fast animations stays on until you restore the normal frame rate here or reboot.</key>
-		<string>Vengono richiesti 120 Hz per 5 secondi ogni volta che un tocco inizia o finisce. Poi decide di nuovo iOS e lo schermo può rallentare. Con "Tutte le app, a ogni velocità" le app chiedono 120 Hz anche ogni volta che scorrono, e viene tolto il limite di 60 Hz per le app che non dichiarano 120 Hz. Giochi e video che chiedono 60 o meno, e il Risparmio energetico, restano come sono. Un respring termina entrambi. Un'opzione per le animazioni veloci resta attiva finché non ripristini qui la frequenza normale o riavvii.</string>
-		<key>iPhones often scroll at 80 Hz or less. This requests 120 Hz for 5 seconds each time a touch starts or ends, and apps opened afterwards scroll at 120 Hz at every speed. With nothing moving, the display is left to iOS, so it can slow down and save power.
-
-Lasts until the next respring. ProMotion displays only.</key>
-		<string>Gli iPhone spesso scorrono a 80 Hz o meno. Questo richiede 120 Hz per 5 secondi ogni volta che un tocco inizia o finisce, e le app aperte dopo scorrono a 120 Hz a ogni velocità. Se nulla si muove decide iOS, e lo schermo può rallentare e risparmiare energia.
-
-Dura fino al prossimo respring. Solo schermi ProMotion.</string>
-		<key>Scroll at 120 Hz instead of 80</key>
-		<string>Scorrimento a 120 Hz invece di 80</string>
-		<key>120 Hz ProMotion</key>
-		<string>120 Hz ProMotion</string>
-		<key>120 Hz: Not confirmed</key>
-		<string>120 Hz: non confermato</string>
-		<key>Not confirmed</key>
-		<string>Non confermato</string>
-		<key>120 Hz: Off</key>
-		<string>120 Hz: disattivato</string>
-		<key>120 Hz: On</key>
-		<string>120 Hz: attivato</string>
-		<key>Only checked on iOS 27.0.1 (24A446).</key>
-		<string>Verificato solo su iOS 27.0.1 (24A446).</string>
-		<key>Restore Normal Frame Rate</key>
-		<string>Ripristina la frequenza normale</string>
-		<key>Stays on after Cyanide closes, until a respring.</key>
-		<string>Resta attivo dopo la chiusura di Cyanide, fino al riavvio di SpringBoard.</string>
-		<key>Turn it on in the Installer.</key>
-		<string>Attivalo nell’installer.</string>
-		<key>Turns off with the next run.</key>
-		<string>Si disattiva alla prossima esecuzione.</string>
-		<key>Your settings apply with the next run.</key>
-		<string>Le impostazioni si applicano alla prossima esecuzione.</string>
 		<key>12h time</key>
 		<string>Formato 12 ore</string>
 		<key>24h time</key>

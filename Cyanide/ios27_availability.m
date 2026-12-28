@@ -6,13 +6,12 @@
 #import "ios27_availability.h"
 #import "SettingsViewController.h"
 #import "LaraViewController.h"
-#import "tweaks/force120.h"
+#import "kexploit/offsets.h"
 
 static NSString * const kLive    = @"Live tweaks aren't available on iOS 27 yet.";
 static NSString * const kFiles   = @"Needs file access, which isn't available on iOS 27 yet.";
 static NSString * const kProcess = @"Needs access to another system process, which isn't available on iOS 27 yet.";
 static NSString * const kAdapt   = @"Not adapted to iOS 27 yet.";
-static NSString * const kBuild   = @"Only checked on iOS 27.0.1 (24A446).";
 
 static BOOL ios27_applies(void)
 {
@@ -26,7 +25,6 @@ static BOOL ios27_applies(void)
 
 NSString *ios27_unavailable_key(NSString *enabledKey)
 {
-    if ([enabledKey isEqualToString:kSettingsForce120Enabled]) return force120_build_verified() ? nil : kBuild;
     if (!enabledKey || !ios27_applies()) return nil;
     static NSDictionary<NSString *, NSString *> *blocked;
     static dispatch_once_t once;
@@ -57,7 +55,6 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
 
 NSString *ios27_unavailable_section(NSInteger settingsSection)
 {
-    if (settingsSection == SectionForce120) return ios27_unavailable_key(kSettingsForce120Enabled);
     if (!ios27_applies()) return nil;
     switch ((SettingsSection)settingsSection) {
         case SectionStatBar:         return ios27_unavailable_key(kSettingsStatBarEnabled);
@@ -77,9 +74,10 @@ NSString *ios27_unavailable_section(NSInteger settingsSection)
         // Its Location Services switch works through SpringBoard and stays on
         // in the Control Center button and the Shortcuts action.
         case SectionLocationSim:     return kProcess;
-        case SectionOTA:
-        case SectionSupervision:
-        case SectionNanoRegistry:    return kFiles;
+        // OTA, Supervision, and Watch Pairing write data-volume plists through
+        // Terminus sandbox tokens (terminus_sbx.m) and APFS chmod/chown.
+        case SectionCallRecordingSound: return ios27_unavailable_tool(@"callrecording");
+        case SectionHideHomeBar:     return ios27_unavailable_tool(@"homebar");
         default:                     return nil;
     }
 }
@@ -94,16 +92,15 @@ NSString *ios27_unavailable_tool(NSString *tool)
             return [NSString stringWithFormat:@"lara.%ld", (long)t];
         };
         blocked = @{
-            @"procmgr":       kProcess,
-            @"daemons":       kProcess,
-            @"cleaner":       kFiles,
-            @"callrecording": kFiles,
+            // The Process Viewer reads no kernel memory; Force Quit's does.
+            @"kernelprocmgr": kProcess,
+            // Still needs rootfs page-cache writes. Call Recording Sound,
+            // MobileGestalt, Daemon Manager, System Cleanup and 3-App Limit
+            // use Terminus root tokens / APFS inode writes.
             @"homebar":       kFiles,
-            @"mobilegestalt": kFiles,
-            // These list apps or passes from outside Cyanide's sandbox.
-            lara(LaraToolJIT):         kFiles,
-            lara(LaraToolAppLimit):    kFiles,
-            lara(LaraToolDecrypt):     kFiles,
+            // These attach to other processes or rewrite system font pages.
+            lara(LaraToolJIT):         kProcess,
+            lara(LaraToolDecrypt):     kProcess,
             lara(LaraToolFonts):       kFiles,
             lara(LaraToolSpringBoard): kAdapt,
         };

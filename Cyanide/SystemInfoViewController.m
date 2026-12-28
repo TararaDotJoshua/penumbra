@@ -203,6 +203,7 @@ static NSArray<SIApp *> *si_scan_apps(void)
 @property (nonatomic, copy) NSString *appsStatus;
 @property (nonatomic) BOOL readingBattery;
 @property (nonatomic) BOOL scanningApps;
+@property (nonatomic) BOOL checkedBatteryAccess;
 @property (nonatomic) NSInteger appSort;   // SIAppSort
 @end
 
@@ -215,6 +216,17 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     [super viewWillAppear:animated];
     si_suppress_popup_bar(self, YES);
+}
+
+// iOS 27: without kernel access, offer the run once on opening, like the other
+// tools (the battery is tried without it first). With access, reading opens a
+// SpringBoard session, so that still waits for a tap.
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    if (!file_access_applies() || self.checkedBatteryAccess) return;
+    self.checkedBatteryAccess = YES;
+    if (!settings_kernel_access_available()) [self readBatteryAllowingFullExploit:NO];
 }
 
 - (void)viewWillDisappear:(BOOL)animated
@@ -239,7 +251,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     self.appSort = [NSUserDefaults.standardUserDefaults integerForKey:kSIAppSortKey];
     [self updateSortMenu];
     [self refreshLocal];
-    // iOS 27: the battery may need a SpringBoard session, so only when tapped.
+    // iOS 27: see viewDidAppear.
     if (file_access_applies()) self.batteryStatus = @"Tap to read. This may need a run first.";
     else [self readBatteryAllowingFullExploit:NO];
 }
@@ -368,7 +380,9 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     if (charging != nil || external != nil)
         [rows addObject:@[ @"Power", charging.boolValue ? @"Charging" : external.boolValue ? @"Connected, not charging" : @"On battery" ]];
     self.batteryRows = rows;
-    self.batteryStatus = rows.count ? [NSString stringWithFormat:@"Read from AppleSmartBattery in %@.", source]
+    self.batteryStatus = [source isEqualToString:kSettingsBatterySourceLog]
+        ? @"Charge and power are current. The other values are the latest entry in iOS's battery log."
+        : rows.count ? [NSString stringWithFormat:@"Read from AppleSmartBattery in %@.", source]
                                     : @"The battery driver returned no values.";
 }
 
@@ -389,7 +403,8 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
             me.batteryRows = nil;   // never show an old reading as current
             BOOL needsRun = [message isEqualToString:kSettingsFullExploitRequiredMessage];
             me.batteryStatus = needsRun
-                ? kSettingsNoKernelAccessHint
+                ? (file_access_applies() ? @"Battery details need kernel access. Tap to start a run."
+                                         : kSettingsNoKernelAccessHint)
                 : (message ?: @"Unavailable.");
             if (needsRun) [me needsExploit];
         }
@@ -438,6 +453,14 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 - (void)needsExploit
 {
     __weak typeof(self) weakSelf = self;
+    if (file_access_applies()) {
+        // Asks on every tap, not only once per screen.
+        if (!self.view.window) return;   // left while the battery was tried
+        settings_ensure_explicit_krw_async(self, @"Reading battery details", ^(BOOL ready) {
+            if (ready) [weakSelf readBatteryAllowingFullExploit:NO];
+        });
+        return;
+    }
     settings_tool_needs_exploit(self, self.tableView, @"System Info", ^{
         typeof(self) me = weakSelf;
         if (!me) return;
