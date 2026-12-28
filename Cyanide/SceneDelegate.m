@@ -1198,7 +1198,13 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
     UITabBarController *tab = (UITabBarController *)self.penumbraLegacyRoot;
     if (![tab isKindOfClass:UITabBarController.class] || tab.viewControllers.count == 0) return;
     self.didSelectInitialTab = YES;
-    tab.selectedIndex = 0; // Home tab (tab 0)
+    // The legacy tab controller is kept off-window behind the SwiftUI home
+    // panel. On iOS 27, forcing a selection while it is not attached to the
+    // window can trip UIKit's "view controller isn't a child" assertion.
+    // Its default selected index is already 0, so only touch it when attached.
+    if (tab.isViewLoaded && tab.view.window) {
+        tab.selectedIndex = 0; // Home tab (tab 0)
+    }
 }
 
 
