@@ -2,9 +2,9 @@
 //  PenumbraHome.swift
 //  Penumbra — Quasi-Jailbreak control panel
 //
-//  unc0ver-style home: one big glass "Activate" dial, pixel-art iconography,
-//  liquid-glass cards and a live console. All behaviour stays in
-//  PenumbraManager / kexploit / embedded Terminus.
+//  unc0ver-style one-tap dial, a BIG T3-Code-style console as the centrepiece,
+//  pixel-art wordmark/icons and a liquid-glass card language. All behaviour
+//  stays in PenumbraManager / kexploit / embedded Terminus.
 //
 
 import SwiftUI
@@ -36,12 +36,14 @@ enum PenumbraL10n {
 // MARK: - Palette
 
 let penumbraAccent = Color(red: 0.98, green: 0.74, blue: 0.33)
+let penumbraBlue = Color(red: 0.47, green: 0.62, blue: 1.0)
 let penumbraTeal = Color(red: 0.36, green: 0.90, blue: 0.84)
 let penumbraViolet = Color(red: 0.62, green: 0.48, blue: 1.0)
 let penumbraDanger = Color(red: 0.98, green: 0.45, blue: 0.44)
-let penumbraCanvas = Color(red: 0.020, green: 0.026, blue: 0.048)
+let penumbraCanvas = Color(red: 0.030, green: 0.036, blue: 0.055)
 let penumbraCard = Color.white.opacity(0.06)
 let penumbraHairline = Color.white.opacity(0.12)
+let penumbraPanel = Color(red: 0.125, green: 0.135, blue: 0.16)
 
 // MARK: - Model
 
@@ -77,7 +79,7 @@ final class PenumbraModel: ObservableObject {
             let s = String(part)
             if !s.isEmpty { lines.append(s) }
         }
-        if lines.count > 140 { lines.removeFirst(lines.count - 140) }
+        if lines.count > 200 { lines.removeFirst(lines.count - 200) }
     }
 
     func activate() {
@@ -129,7 +131,7 @@ final class PenumbraModel: ObservableObject {
     }
 }
 
-// MARK: - Pixel art
+// MARK: - Pixel art primitives
 
 struct PixelArt: View {
     let rows: [String]
@@ -148,7 +150,7 @@ struct PixelArt: View {
                     guard let col = palette[ch] else { continue }
                     let rect = CGRect(x: ox + CGFloat(c) * cell,
                                       y: oy + CGFloat(r) * cell,
-                                      width: cell + 0.4, height: cell + 0.4)
+                                      width: cell + 0.35, height: cell + 0.35)
                     context.fill(Path(rect), with: .color(col))
                 }
             }
@@ -157,7 +159,60 @@ struct PixelArt: View {
     }
 }
 
+/// 5×7 pixel font, rendered as crisp blocks. Used for the PENUMBRA wordmark.
+enum PixelFont {
+    static let glyphs: [Character: [String]] = [
+        "P": ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
+        "E": ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+        "N": ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+        "U": ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+        "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+        "B": ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
+        "R": ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+        "A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+        "C": [".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."],
+        "O": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+        "S": [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
+        "L": ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+        "T": ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+        " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."],
+    ]
+
+    static func rows(_ text: String) -> [String] {
+        var out = Array(repeating: "", count: 7)
+        for (idx, ch) in text.uppercased().enumerated() {
+            let g = glyphs[ch] ?? glyphs[" "]!
+            for r in 0..<7 {
+                if idx > 0 { out[r] += "." }
+                out[r] += g[r]
+            }
+        }
+        return out
+    }
+}
+
+struct PixelText: View {
+    let text: String
+    let color: Color
+    let pixel: CGFloat
+
+    var body: some View {
+        let r = PixelFont.rows(text)
+        let cols = CGFloat(r.first?.count ?? 0)
+        PixelArt(rows: r, palette: ["#": color, ".": color])
+            .frame(width: cols * pixel, height: 7 * pixel)
+    }
+}
+
 enum PixelIcon {
+    /// T3-Code-style little pixel "oc" mark.
+    static let oc: [String] = [
+        "###.###",
+        "#.#.#..",
+        "#.#.#..",
+        "#.#.#..",
+        "###.###",
+    ]
     static let logo: [String] = [
         "....######..",
         "..########..",
@@ -264,40 +319,48 @@ extension View {
     }
 }
 
-// MARK: - Background
+// MARK: - Background (T3-Code-style blue dotted field)
 
 struct PenumbraBackdrop: View {
     var body: some View {
         ZStack {
             penumbraCanvas.ignoresSafeArea()
 
-            // Liquid-glass colour orbs
-            Circle()
-                .fill(penumbraAccent.opacity(0.30))
-                .frame(width: 380, height: 380)
-                .blur(radius: 110)
-                .offset(x: -130, y: -300)
-            Circle()
-                .fill(penumbraViolet.opacity(0.26))
-                .frame(width: 360, height: 360)
+            // Deep blue glow pooling along the bottom edge
+            Ellipse()
+                .fill(penumbraBlue.opacity(0.30))
+                .frame(width: 520, height: 360)
                 .blur(radius: 120)
-                .offset(x: 150, y: -140)
-            Circle()
-                .fill(penumbraTeal.opacity(0.18))
-                .frame(width: 420, height: 420)
+                .offset(x: 0, y: 300)
+            Ellipse()
+                .fill(penumbraViolet.opacity(0.16))
+                .frame(width: 420, height: 320)
                 .blur(radius: 130)
-                .offset(x: -60, y: 360)
+                .offset(x: 120, y: -320)
 
-            // Faint pixel grid
+            // Dotted pixel field, density modulated by soft lobes
             Canvas { context, size in
-                let step: CGFloat = 22
-                let dot: CGFloat = 1.2
+                let step: CGFloat = 8
+                let dot: CGFloat = 2.4
+                let ci = CGPoint(x: size.width * 0.5, y: size.height * 1.06)
+                let cj = CGPoint(x: size.width * 0.82, y: size.height * 0.02)
                 var y: CGFloat = 0
                 while y < size.height {
                     var x: CGFloat = 0
                     while x < size.width {
-                        let r = CGRect(x: x, y: y, width: dot, height: dot)
-                        context.fill(Path(r), with: .color(.white.opacity(0.055)))
+                        let dx1 = (x - ci.x) / (size.width * 0.72)
+                        let dy1 = (y - ci.y) / (size.height * 0.62)
+                        let d1 = max(0, 1 - sqrt(dx1 * dx1 + dy1 * dy1))
+                        let dx2 = (x - cj.x) / (size.width * 0.55)
+                        let dy2 = (y - cj.y) / (size.height * 0.45)
+                        let d2 = max(0, 1 - sqrt(dx2 * dx2 + dy2 * dy2))
+                        let a = 0.035 + 0.46 * (d1 * d1) + 0.16 * (d2 * d2)
+                        let tintBlue = min(1, 0.55 + 0.45 * d1)
+                        let col = Color(red: 0.30 * tintBlue + 0.20 * (1 - tintBlue),
+                                        green: 0.44 * tintBlue + 0.32 * (1 - tintBlue),
+                                        blue: 0.98)
+                            .opacity(a)
+                        context.fill(Path(CGRect(x: x, y: y, width: dot, height: dot)), with: .color(col))
                         x += step
                     }
                     y += step
@@ -314,24 +377,23 @@ struct PenumbraBackdrop: View {
 struct PenumbraHeroDial: View {
     let active: Bool
     let busy: Bool
+    var diameter: CGFloat = 164
     var onTap: () -> Void
 
-    var ringA: Color { active ? penumbraAccent : (busy ? penumbraTeal : penumbraViolet) }
-    var ringB: Color { active ? penumbraTeal : (busy ? penumbraAccent : penumbraAccent) }
+    var ringA: Color { active ? penumbraAccent : (busy ? penumbraTeal : penumbraBlue) }
+    var ringB: Color { active ? penumbraTeal : (busy ? penumbraAccent : penumbraTeal) }
 
     var body: some View {
         Button(action: onTap) {
             ZStack {
-                // Outer glow
                 Circle()
-                    .fill(ringA.opacity(active || busy ? 0.32 : 0.14))
-                    .frame(width: 244, height: 244)
-                    .blur(radius: 34)
+                    .fill(ringA.opacity(active || busy ? 0.32 : 0.15))
+                    .frame(width: diameter + 22, height: diameter + 22)
+                    .blur(radius: 28)
 
-                // Glass plate
                 Circle()
                     .fill(.ultraThinMaterial)
-                    .frame(width: 226, height: 226)
+                    .frame(width: diameter, height: diameter)
                     .overlay(
                         Circle().stroke(
                             LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.06), .white.opacity(0.18)],
@@ -339,14 +401,12 @@ struct PenumbraHeroDial: View {
                             lineWidth: 1
                         )
                     )
-                    .shadow(color: .black.opacity(0.45), radius: 24, x: 0, y: 16)
+                    .shadow(color: .black.opacity(0.45), radius: 20, x: 0, y: 12)
 
-                // Track
                 Circle()
-                    .stroke(Color.white.opacity(0.08), lineWidth: 9)
-                    .frame(width: 200, height: 200)
+                    .stroke(Color.white.opacity(0.08), lineWidth: 8)
+                    .frame(width: diameter - 20, height: diameter - 20)
 
-                // Progress ring
                 Circle()
                     .trim(from: 0, to: busy ? 0.72 : (active ? 1.0 : 0.24))
                     .stroke(
@@ -356,43 +416,42 @@ struct PenumbraHeroDial: View {
                                 : [ringA, ringB, ringA]),
                             center: .center
                         ),
-                        style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                        style: StrokeStyle(lineWidth: 8, lineCap: .round)
                     )
                     .rotationEffect(.degrees(busy ? 360 : -90))
-                    .frame(width: 200, height: 200)
-                    .shadow(color: ringA.opacity(active || busy ? 0.65 : 0.25), radius: 14)
+                    .frame(width: diameter - 20, height: diameter - 20)
+                    .shadow(color: ringA.opacity(active || busy ? 0.65 : 0.25), radius: 12)
                     .animation(busy
                                ? .linear(duration: 1.1).repeatForever(autoreverses: false)
                                : .spring(response: 0.55, dampingFraction: 0.75),
                                value: busy)
                     .animation(.spring(response: 0.55, dampingFraction: 0.75), value: active)
 
-                // Inner core
                 Circle()
                     .fill(
                         RadialGradient(
                             colors: active
                                 ? [penumbraAccent.opacity(0.30), Color(red: 0.08, green: 0.06, blue: 0.03)]
-                                : [Color.white.opacity(0.09), Color(red: 0.04, green: 0.045, blue: 0.07)],
-                            center: .topLeading, startRadius: 8, endRadius: 120
+                                : [Color.white.opacity(0.09), Color(red: 0.04, green: 0.05, blue: 0.08)],
+                            center: .topLeading, startRadius: 6, endRadius: diameter * 0.6
                         )
                     )
-                    .frame(width: 170, height: 170)
+                    .frame(width: diameter - 42, height: diameter - 42)
                     .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 0.8))
 
-                VStack(spacing: 10) {
+                VStack(spacing: 7) {
                     PixelArt(rows: PixelIcon.logo,
-                             palette: ["#": active ? penumbraAccent : Color.white.opacity(0.85),
+                             palette: ["#": active ? penumbraAccent : Color.white.opacity(0.9),
                                        "+": penumbraTeal])
-                        .frame(width: 54, height: 54)
-                        .shadow(color: (active ? penumbraAccent : penumbraTeal).opacity(0.55), radius: 10)
+                        .frame(width: diameter * 0.30, height: diameter * 0.30)
+                        .shadow(color: (active ? penumbraAccent : penumbraTeal).opacity(0.55), radius: 8)
                     Text(stateLabel)
-                        .font(.system(size: 12, weight: .black, design: .monospaced))
-                        .tracking(3.5)
-                        .foregroundStyle(active ? penumbraAccent : Color.white.opacity(0.65))
+                        .font(.system(size: 10.5, weight: .black, design: .monospaced))
+                        .tracking(2.8)
+                        .foregroundStyle(active ? penumbraAccent : Color.white.opacity(0.72))
                     Text(tapHint)
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                        .tracking(1.6)
+                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                        .tracking(1.3)
                         .foregroundStyle(.white.opacity(0.38))
                 }
             }
@@ -410,40 +469,39 @@ struct PenumbraHeroDial: View {
 
     private var tapHint: String {
         if busy { return "ANE · KRW" }
-        return active ? PenumbraL10n.t("TAP TO RE-RUN", "点击重新运行")
+        return active ? PenumbraL10n.t("TAP TO RE-RUN", "点击重跑")
                       : PenumbraL10n.t("TAP TO ACTIVATE", "点击启用")
     }
 }
 
-// MARK: - Glass metric tile
+// MARK: - Glass metric chip
 
-struct PenumbraMetricTile: View {
+struct PenumbraMetricChip: View {
     let label: String
     let value: String
     var mono: Bool = false
     var tint: Color = .white.opacity(0.55)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 6) {
-                Rectangle().fill(tint).frame(width: 5, height: 5)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Rectangle().fill(tint).frame(width: 4.5, height: 4.5)
                 Text(label.uppercased())
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .tracking(1.6)
+                    .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                    .tracking(1.4)
                     .foregroundStyle(.white.opacity(0.42))
             }
             Text(value)
                 .font(mono
-                      ? .system(size: 12, weight: .semibold, design: .monospaced)
-                      : .system(size: 15, weight: .semibold))
+                      ? .system(size: 11, weight: .semibold, design: .monospaced)
+                      : .system(size: 12.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.92))
                 .lineLimit(1)
-                .minimumScaleFactor(0.55)
+                .minimumScaleFactor(0.6)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .liquidGlass(cornerRadius: 20)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .liquidGlass(cornerRadius: 16)
     }
 }
 
@@ -457,23 +515,23 @@ struct PenumbraGlassButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 PixelArt(rows: pixel, palette: PixelIcon.palette(tint))
-                    .frame(width: 15, height: 15)
+                    .frame(width: 13, height: 13)
                 Text(title)
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .tracking(0.6)
+                    .font(.system(size: 12, weight: .black, design: .monospaced))
+                    .tracking(0.8)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
+            .padding(.vertical, 11)
             .foregroundStyle(tint)
-            .liquidGlass(cornerRadius: 18)
+            .liquidGlass(cornerRadius: 16)
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - Section header
+// MARK: - Section label
 
 struct PenumbraSectionLabel: View {
     let en: String
@@ -499,34 +557,31 @@ struct PenumbraHomeView: View {
     @State private var showToolbox = false
     @State private var showResearch = false
     @State private var legacyPresentation: PenumbraLegacyPresentation?
-    @State private var appeared = false
+    @State private var cursorOn = true
+
+    private let cursorTimer = Timer.publish(every: 0.55, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack(alignment: .bottom) {
             PenumbraBackdrop()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 20) {
+                VStack(spacing: 14) {
                     header
-                    PenumbraHeroDial(active: model.active, busy: model.busy) {
-                        model.activate()
-                    }
-                    .padding(.top, 4)
-                    statusLine
-                    metrics
-                    actions
+                    heroRow
                     console
-                    Spacer(minLength: 92)
+                    metricStrip
+                    Spacer(minLength: 90)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 18)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
             }
 
             dock
         }
         .preferredColorScheme(.dark)
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.6)) { appeared = true }
+        .onReceive(cursorTimer) { _ in
+            if !model.busy { cursorOn.toggle() }
         }
         .fullScreenCover(isPresented: $showToolbox) {
             PenumbraToolboxView()
@@ -546,68 +601,88 @@ struct PenumbraHomeView: View {
         }
     }
 
-    // MARK: header
+    // MARK: header (pixel wordmark + status pill)
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .frame(width: 50, height: 50)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .stroke(Color.white.opacity(0.30), lineWidth: 0.8)
-                    )
-                    .shadow(color: penumbraAccent.opacity(0.35), radius: 12, x: 0, y: 4)
-                PixelArt(rows: PixelIcon.logo,
-                         palette: ["#": penumbraAccent, "+": penumbraTeal])
-                    .frame(width: 30, height: 30)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("PENUMBRA")
-                    .font(.system(size: 20, weight: .black, design: .monospaced))
-                    .tracking(4.5)
-                    .foregroundStyle(
-                        LinearGradient(colors: [.white, penumbraAccent],
-                                       startPoint: .leading, endPoint: .trailing)
-                    )
-                Text(PenumbraL10n.t("QUASI-JAILBREAK · iOS 27", "准越狱 · iOS 27"))
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .tracking(1.8)
-                    .foregroundStyle(.white.opacity(0.48))
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                PixelText(text: "PENUMBRA", color: Color.white.opacity(0.94), pixel: 2.15)
+                    .shadow(color: penumbraBlue.opacity(0.65), radius: 8)
+                HStack(spacing: 6) {
+                    PixelArt(rows: PixelIcon.oc, palette: PixelIcon.palette(penumbraTeal))
+                        .frame(width: 17, height: 12)
+                    Text(PenumbraL10n.t("QUASI-JAILBREAK · iOS 27", "准越狱 · iOS 27"))
+                        .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                        .tracking(1.5)
+                        .foregroundStyle(.white.opacity(0.46))
+                }
             }
             Spacer()
             statusChip
         }
-        .padding(.top, 6)
+        .padding(.top, 8)
     }
 
     private var statusChip: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(model.busy ? penumbraTeal : (model.active ? penumbraAccent : Color.white.opacity(0.35)))
+                .fill(model.busy ? penumbraTeal : (model.active ? penumbraAccent : penumbraBlue.opacity(0.8)))
                 .frame(width: 7, height: 7)
-                .shadow(color: (model.active ? penumbraAccent : penumbraTeal).opacity(0.8), radius: 4)
+                .shadow(color: (model.active ? penumbraAccent : penumbraBlue).opacity(0.9), radius: 5)
             Text(model.busy ? "BUSY" : (model.active ? "LIVE" : "IDLE"))
-                .font(.system(size: 9.5, weight: .black, design: .monospaced))
-                .tracking(1.5)
-                .foregroundStyle(.white.opacity(0.75))
+                .font(.system(size: 9, weight: .black, design: .monospaced))
+                .tracking(1.4)
+                .foregroundStyle(.white.opacity(0.78))
         }
-        .padding(.horizontal, 11)
+        .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .liquidGlass(cornerRadius: 14)
     }
 
-    // MARK: status
+    // MARK: hero row (dial + compact status/actions)
 
-    private var statusLine: some View {
-        Text(statusText)
-            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-            .tracking(0.3)
-            .foregroundStyle(statusColor)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 6)
+    private var heroRow: some View {
+        HStack(alignment: .center, spacing: 12) {
+            PenumbraHeroDial(active: model.active, busy: model.busy, diameter: 158) {
+                model.activate()
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                Text(statusText)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(0.2)
+                    .foregroundStyle(statusColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    PenumbraGlassButton(title: PenumbraL10n.t("INJECT", "注入"),
+                                        pixel: PixelIcon.tweaks, tint: penumbraTeal) {
+                        model.inject()
+                    }
+                    PenumbraGlassButton(title: PenumbraL10n.t("CLOSE", "关闭"),
+                                        pixel: PixelIcon.home, tint: penumbraDanger) {
+                        model.deactivate()
+                    }
+                }
+                Button(action: { model.setAuto(!model.autoActivate) }) {
+                    HStack(spacing: 7) {
+                        PixelArt(rows: PixelIcon.umbra, palette: PixelIcon.palette(penumbraBlue))
+                            .frame(width: 12, height: 12)
+                        Text(PenumbraL10n.t("Auto on launch", "启动自动激活"))
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.72))
+                        Spacer()
+                        Rectangle()
+                            .fill(model.autoActivate ? penumbraAccent : .white.opacity(0.35))
+                            .frame(width: 7, height: 7)
+                            .shadow(color: model.autoActivate ? penumbraAccent : .clear, radius: 4)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .liquidGlass(cornerRadius: 13)
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var statusText: String {
@@ -634,114 +709,146 @@ struct PenumbraHomeView: View {
         if model.active { return penumbraAccent }
         if model.busy { return penumbraTeal }
         if !model.vulnerable { return penumbraDanger }
-        if !model.hasProfile { return penumbraGold }
-        return .white.opacity(0.58)
+        if !model.hasProfile { return Color(red: 0.95, green: 0.66, blue: 0.34) }
+        return .white.opacity(0.62)
     }
 
-    private let penumbraGold = Color(red: 0.95, green: 0.66, blue: 0.34)
-
-    // MARK: metrics
-
-    private var metrics: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PenumbraSectionLabel(en: "SYSTEM", zh: "系统")
-            LazyVGrid(columns: [
-                GridItem(.flexible(), spacing: 10),
-                GridItem(.flexible(), spacing: 10),
-            ], spacing: 10) {
-                PenumbraMetricTile(label: PenumbraL10n.t("Device", "设备"),
-                                   value: model.machine)
-                PenumbraMetricTile(label: "Build", value: model.build)
-                PenumbraMetricTile(label: "Profile",
-                                   value: model.hasProfile
-                                       ? PenumbraL10n.t("MATCHED", "命中")
-                                       : PenumbraL10n.t("MISSING", "未命中"),
-                                   tint: model.hasProfile ? penumbraTeal : penumbraDanger)
-                PenumbraMetricTile(label: PenumbraL10n.t("Window", "窗口"),
-                                   value: model.vulnerable ? "27.0–27.2.1"
-                                       : PenumbraL10n.t("unsupported", "不支持"),
-                                   tint: model.vulnerable ? penumbraTeal : penumbraDanger)
-                PenumbraMetricTile(label: "kernel_base", value: model.kernelBase, mono: true)
-                PenumbraMetricTile(label: "kernel_slide", value: model.kernelSlide, mono: true)
-            }
-        }
-    }
-
-    // MARK: actions
-
-    private var actions: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 10) {
-                PenumbraGlassButton(title: PenumbraL10n.t("INJECT", "应用注入"),
-                                    pixel: PixelIcon.tweaks, tint: penumbraTeal) {
-                    model.inject()
-                }
-                PenumbraGlassButton(title: PenumbraL10n.t("CLOSE", "关闭会话"),
-                                    pixel: PixelIcon.home, tint: penumbraDanger) {
-                    model.deactivate()
-                }
-            }
-            HStack(spacing: 10) {
-                PixelArt(rows: PixelIcon.umbra, palette: PixelIcon.palette(penumbraViolet))
-                    .frame(width: 14, height: 14)
-                Text(PenumbraL10n.t("Auto-activate on launch", "启动时自动激活"))
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.72))
-                Spacer()
-                Toggle("", isOn: Binding(get: { model.autoActivate },
-                                         set: { model.setAuto($0) }))
-                    .labelsHidden()
-                    .tint(penumbraAccent)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .liquidGlass(cornerRadius: 18)
-        }
-    }
-
-    // MARK: console
+    // MARK: BIG console (T3-Code-style panel)
 
     private var console: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 7) {
-                Rectangle().fill(penumbraAccent).frame(width: 6, height: 6)
-                Text(PenumbraL10n.t("CONSOLE", "控制台"))
+        VStack(alignment: .leading, spacing: 0) {
+            // Console title bar
+            HStack(spacing: 8) {
+                PixelArt(rows: PixelIcon.oc, palette: PixelIcon.palette(Color.white.opacity(0.92)))
+                    .frame(width: 21, height: 15)
+                Text("CONSOLE")
                     .font(.system(size: 10, weight: .black, design: .monospaced))
-                    .tracking(2.4)
-                    .foregroundStyle(penumbraAccent.opacity(0.9))
+                    .tracking(2.6)
+                    .foregroundStyle(.white.opacity(0.72))
                 Spacer()
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(model.busy ? penumbraTeal : (model.active ? penumbraAccent : Color.white.opacity(0.3)))
+                        .frame(width: 6, height: 6)
+                    Text(model.busy ? "RUNNING" : (model.active ? "LIVE" : "READY"))
+                        .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(.white.opacity(0.5))
+                }
                 Text("\(model.lines.count)")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.32))
+                    .padding(.leading, 2)
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.07))
+                .frame(height: 1)
+                .padding(.horizontal, 12)
+
+            // Log body — takes the bulk of the screen
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         if model.lines.isEmpty {
-                            Text(PenumbraL10n.t("> awaiting activation", "> 等待启用"))
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.32))
+                            Text(PenumbraL10n.t("> awaiting activation — tap the eclipse above",
+                                                "> 等待启用 —— 点击上方日蚀图标"))
+                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.36))
                         }
                         ForEach(Array(model.lines.enumerated()), id: \.offset) { index, line in
-                            Text(line)
-                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(lineColor(line))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(index)
+                            HStack(alignment: .top, spacing: 7) {
+                                Rectangle()
+                                    .fill(lineColor(line).opacity(0.9))
+                                    .frame(width: 4, height: 4)
+                                    .padding(.top, 5)
+                                Text(line)
+                                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(lineColor(line))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .id(index)
                         }
                     }
-                    .padding(.trailing, 3)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(height: 150)
+                .frame(height: 338)
                 .onChange(of: model.lines.count) { _ in
                     if let last = model.lines.indices.last {
-                        proxy.scrollTo(last, anchor: .bottom)
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo(last, anchor: .bottom)
+                        }
                     }
                 }
             }
+
+            // Prompt bar (T3-Code-style input pill)
+            HStack(spacing: 9) {
+                PixelArt(rows: ["##.......", ".##......", "..##.....", "...##....", "..##.....", ".##......", "##......."],
+                         palette: PixelIcon.palette(penumbraBlue))
+                    .frame(width: 12, height: 12)
+                Text(promptTitle)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(1)
+                Rectangle()
+                    .fill(penumbraTeal)
+                    .frame(width: 7, height: 14)
+                    .opacity(model.busy ? 1 : (cursorOn ? 0.95 : 0.0))
+                Spacer()
+                PixelArt(rows: PixelIcon.oc,
+                         palette: ["#": Color.white.opacity(0.92), ".": penumbraTeal.opacity(0.9)])
+                    .frame(width: 19, height: 13)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.white.opacity(0.055))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
+            )
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
         }
-        .padding(14)
-        .liquidGlass(cornerRadius: 22)
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(penumbraPanel.opacity(0.92))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.26), Color.white.opacity(0.06), Color.white.opacity(0.03)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(
+                    LinearGradient(colors: [Color.white.opacity(0.18), .clear], startPoint: .top, endPoint: .center),
+                    lineWidth: 1
+                )
+                .blur(radius: 0.5)
+        )
+        .shadow(color: .black.opacity(0.5), radius: 26, x: 0, y: 14)
+        .shadow(color: penumbraBlue.opacity(0.12), radius: 30, x: 0, y: 0)
+    }
+
+    private var promptTitle: String {
+        if model.busy { return PenumbraL10n.t("working…", "进行中…") }
+        if model.active { return PenumbraL10n.t("session live — tap eclipse to re-run", "会话已激活 — 点击日蚀重跑") }
+        return PenumbraL10n.t("tap the eclipse to activate", "点击日蚀图标启用")
     }
 
     private func lineColor(_ line: String) -> Color {
@@ -749,7 +856,30 @@ struct PenumbraHomeView: View {
         if up.contains("FAIL") || up.contains("ERROR") || up.contains("PANIC") { return penumbraDanger }
         if up.contains("PASS") || up.contains("READY") || up.contains("DONE") { return penumbraTeal }
         if line.contains("[PROBE]") || up.contains("SPTM") { return penumbraAccent.opacity(0.92) }
-        return .white.opacity(0.72)
+        return .white.opacity(0.74)
+    }
+
+    // MARK: metric strip
+
+    private var metricStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                PenumbraMetricChip(label: PenumbraL10n.t("Device", "设备"),
+                                   value: model.machine, tint: penumbraBlue)
+                PenumbraMetricChip(label: "Build", value: model.build, tint: penumbraBlue)
+                PenumbraMetricChip(label: "Profile",
+                                   value: model.hasProfile
+                                       ? PenumbraL10n.t("MATCHED", "命中")
+                                       : PenumbraL10n.t("MISSING", "未命中"),
+                                   tint: model.hasProfile ? penumbraTeal : penumbraDanger)
+                PenumbraMetricChip(label: "Window",
+                                   value: model.vulnerable ? "27.0–27.2.1" : PenumbraL10n.t("unsupported", "不支持"),
+                                   tint: model.vulnerable ? penumbraTeal : penumbraDanger)
+                PenumbraMetricChip(label: "kernel_base", value: model.kernelBase, mono: true, tint: penumbraViolet)
+                PenumbraMetricChip(label: "kernel_slide", value: model.kernelSlide, mono: true, tint: penumbraViolet)
+            }
+            .padding(.horizontal, 2)
+        }
     }
 
     // MARK: dock
@@ -757,7 +887,7 @@ struct PenumbraHomeView: View {
     private var dock: some View {
         HStack(spacing: 6) {
             dockItem(title: PenumbraL10n.t("Home", "主页"), icon: PixelIcon.home,
-                     tint: penumbraAccent, active: true) { }
+                     tint: penumbraBlue, active: true) { }
             dockItem(title: PenumbraL10n.t("Tweaks", "插件"), icon: PixelIcon.tweaks,
                      tint: penumbraTeal, active: false) { openTweaks() }
             dockItem(title: PenumbraL10n.t("Tools", "工具"), icon: PixelIcon.tools,
@@ -768,8 +898,8 @@ struct PenumbraHomeView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .liquidGlass(cornerRadius: 28)
-        .padding(.horizontal, 18)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 
     private func dockItem(title: String, icon: [String], tint: Color, active: Bool,
@@ -833,15 +963,12 @@ struct PenumbraUmbraResearchView: View {
         HStack(alignment: .center, spacing: 12) {
             PixelArt(rows: PixelIcon.umbra, palette: PixelIcon.palette(penumbraViolet))
                 .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("UMBRA")
-                    .font(.system(size: 18, weight: .black, design: .monospaced))
-                    .tracking(4.5)
-                    .foregroundStyle(penumbraViolet)
+            VStack(alignment: .leading, spacing: 4) {
+                PixelText(text: "UMBRA", color: penumbraViolet, pixel: 2.0)
                 Text(PenumbraL10n.t("H7-UAT research console · read-only",
                                     "H7-UAT 研究控制台 · 只读"))
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .tracking(1.4)
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(1.3)
                     .foregroundStyle(.white.opacity(0.48))
             }
             Spacer()
@@ -959,7 +1086,6 @@ struct PenumbraUmbraResearchView: View {
             $0.contains("[PROBE]") || $0.contains("[TIER2]") || $0.contains("[ALIAS]") || $0.contains("[SCAN]")
         }
         probeLines = Array(hits.suffix(14)).map { line -> String in
-            // strip leading timestamp "[HH:MM:SS.mmm] " for compactness
             if line.hasPrefix("["), let close = line.firstIndex(of: "]") {
                 return String(line[line.index(after: close)...]).trimmingCharacters(in: .whitespaces)
             }
