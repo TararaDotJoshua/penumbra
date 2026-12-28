@@ -28,6 +28,16 @@ enum PenumbraTool: String, CaseIterable, Identifiable {
         }
     }
 
+    var subtitle: String {
+        switch self {
+        case .files:     return PenumbraL10n.t("Browse files and edit plists", "浏览文件并编辑 plist")
+        case .processes: return PenumbraL10n.t("Inspect running processes", "查看当前运行的进程")
+        case .cleaner:   return PenumbraL10n.t("Delete crash logs", "删除崩溃日志")
+        case .sysinfo:   return PenumbraL10n.t("Battery, storage and kernel status", "电池、存储与内核状态")
+        case .daemons:   return PenumbraL10n.t("Turn launchd services off and on", "启用或停用 launchd 服务")
+        }
+    }
+
     var symbol: String {
         switch self {
         case .files:     return "folder"
@@ -52,45 +62,34 @@ struct PenumbraToolboxView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    ForEach(PenumbraTool.allCases) { tool in
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            presentedTool = tool
-                        } label: {
-                            Label(tool.title, systemImage: tool.symbol)
+            ZStack {
+                PenumbraBackdrop()
+                ScrollView {
+                    VStack(spacing: 10) {
+                        ForEach(PenumbraTool.allCases) { tool in
+                            toolRow(tool)
                         }
-                        .foregroundStyle(.primary)
-                    }
-                } header: {
-                    Text(PenumbraL10n.t("Tools", "工具"))
-                } footer: {
-                    Text(PenumbraL10n.t(
-                        "Some tools need an active kernel session. Process Viewer works without one.",
-                        "部分工具需要先激活内核会话；进程查看器无需激活即可使用。"))
-                }
-
-                if legacyAvailable {
-                    Section {
-                        Button {
-                            openLegacy()
-                        } label: {
-                            Label(PenumbraL10n.t("Tweaks, Packages & Settings",
-                                                  "插件、软件包与设置"),
-                                  systemImage: "slider.horizontal.3")
+                        if legacyAvailable {
+                            legacyRow
                         }
-                        .foregroundStyle(.primary)
-                    } footer: {
                         Text(PenumbraL10n.t(
-                            "Opens the Cyanide package and tweak screens.",
-                            "打开 Cyanide 的软件包与插件界面。"))
+                            "Some tools need an active kernel session. Process Viewer works without one.",
+                            "部分工具需要先激活内核会话；进程查看器无需激活即可使用。"))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.5))
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 6)
+                            .padding(.horizontal, 8)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 32)
                 }
+                .scrollIndicators(.hidden)
             }
-            .listStyle(.insetGrouped)
             .navigationTitle(PenumbraL10n.t("Tools", "工具"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(PenumbraL10n.t("Done", "完成")) {
@@ -108,12 +107,59 @@ struct PenumbraToolboxView: View {
                 PenumbraToolHost(legacyController: item.controller)
             }
         }
+        .preferredColorScheme(.dark)
+        .tint(penumbraTint)
     }
 
-    private func openLegacy() {
-        guard let legacy = PenumbraToolboxBridge.legacyRootViewController() else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        legacyPresentation = PenumbraLegacyPresentation(controller: legacy)
+    private func toolRow(_ tool: PenumbraTool) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            presentedTool = tool
+        } label: {
+            rowLabel(tool.title, subtitle: tool.subtitle, symbol: tool.symbol)
+        }
+        .buttonStyle(PenumbraGlassButtonStyle())
+        .penumbraGlass(cornerRadius: 22, interactive: true)
+    }
+
+    private var legacyRow: some View {
+        Button {
+            guard let legacy = PenumbraToolboxBridge.legacyRootViewController() else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            legacyPresentation = PenumbraLegacyPresentation(controller: legacy)
+        } label: {
+            rowLabel(PenumbraL10n.t("Packages, Sources & Settings", "软件包、源与设置"),
+                     subtitle: PenumbraL10n.t("Cyanide screens not rebuilt here yet",
+                                              "尚未重构的 Cyanide 界面"),
+                     symbol: "slider.horizontal.3")
+        }
+        .buttonStyle(PenumbraGlassButtonStyle())
+        .penumbraGlass(cornerRadius: 22, interactive: true)
+    }
+
+    private func rowLabel(_ title: String, subtitle: String, symbol: String) -> some View {
+        HStack(spacing: 13) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 26)
+                .foregroundStyle(penumbraTint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body.weight(.medium))
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.35))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 
@@ -126,23 +172,30 @@ struct PenumbraToolCover: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            PenumbraToolHost(tool: tool)
-            Divider()
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                dismiss()
-            } label: {
-                Text(PenumbraL10n.t("Done", "完成"))
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity)
+        ZStack {
+            PenumbraBackdrop()
+            VStack(spacing: 0) {
+                PenumbraToolHost(tool: tool)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    dismiss()
+                } label: {
+                    Text(PenumbraL10n.t("Done", "完成"))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .contentShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+                }
+                .buttonStyle(PenumbraGlassButtonStyle())
+                .penumbraGlass(cornerRadius: 25, tint: penumbraTint.opacity(0.45), interactive: true)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.bar)
         }
+        .preferredColorScheme(.dark)
+        .tint(penumbraTint)
     }
 }
 
@@ -173,7 +226,7 @@ struct PenumbraToolHost: UIViewControllerRepresentable {
         guard let root = root else { return UIViewController() }
 
         if legacyController != nil {
-            root.title = PenumbraL10n.t("Tweaks & Packages", "插件与软件包")
+            root.title = PenumbraL10n.t("Packages & Settings", "软件包与设置")
         }
 
         let nav = UINavigationController(rootViewController: root)

@@ -27,6 +27,13 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)setCloseToolboxHandler:(nullable void (^)(void))handler
     onLegacyRootViewController:(UIViewController *)controller;
 
+/// Reads and writes a Cyanide tweak toggle by its NSUserDefaults key. Writes
+/// take the same path as the legacy Settings switches (defaults + scheduling).
++ (BOOL)settingEnabledForKey:(NSString *)key;
++ (void)setSettingEnabled:(BOOL)enabled forKey:(NSString *)key;
+/// YES when the tweak was applied in this app session.
++ (BOOL)settingAppliedForKey:(NSString *)key;
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -282,6 +282,9 @@ NSDictionary *settings_latest_changelog_entry(void);
 extern NSString * const kSettingsBatterySourceLog;
 void settings_run_actions(void);
 void settings_run_pending_actions(void);
+// SwiftUI toggle path: the defaults write is already done by the caller; this
+// runs the same follow-up as the Settings tab switches.
+void settings_swift_toggle_changed(NSString *key, BOOL on);
 // A pending-only run limited to these enabling keys: other enabled tweaks
 // are left alone even when they aren't marked applied in this session.
 void settings_run_pending_actions_for_keys(NSSet<NSString *> *keys);

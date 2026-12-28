@@ -39,4 +39,25 @@ static __weak UIViewController *gPenumbraLegacyRoot;
     }
 }
 
++ (BOOL)settingEnabledForKey:(NSString *)key
+{
+    if (key.length == 0) return NO;
+    return [NSUserDefaults.standardUserDefaults boolForKey:key];
+}
+
++ (void)setSettingEnabled:(BOOL)enabled forKey:(NSString *)key
+{
+    if (key.length == 0) return;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    [d setBool:enabled forKey:key];
+    [d synchronize];
+    settings_swift_toggle_changed(key, enabled ? YES : NO);
+}
+
++ (BOOL)settingAppliedForKey:(NSString *)key
+{
+    if (key.length == 0) return NO;
+    return settings_tweak_is_applied(key);
+}
+
 @end

@@ -22783,3 +22783,18 @@ void cyanide_present_contact(UIViewController *host)
 }
 
 @end
+
+// Native SwiftUI toggle path: the caller already wrote the defaults value.
+// Mirrors toggleChanged:'s follow-up for the plain on/off tweaks.
+void settings_swift_toggle_changed(NSString *key, BOOL on)
+{
+    if (key.length == 0) return;
+    if (!settings_device_supported()) return;
+    printf("[SETTINGS] toggle %s=%d (native UI)\n", key.UTF8String, on);
+    settings_note_package_configuration_changed(key);
+    if (settings_key_affects_package_state(key)) {
+        if (!on) settings_mark_tweak_applied(key, NO);
+        settings_notify_package_queue_changed_async();
+    }
+    settings_schedule_live_apply_for_key(key);
+}
