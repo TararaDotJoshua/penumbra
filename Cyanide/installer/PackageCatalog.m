@@ -5,6 +5,7 @@
 
 #import "PackageCatalog.h"
 #import "../SettingsViewController.h"
+#import "../ios27_availability.h"
 #import "../tweaks/RepoTweaks.h"
 #import "../tweaks/experimental_tweaks.h"
 
@@ -43,6 +44,14 @@ static BOOL catalog_repo_script_requires_native_bridge(NSString *rawScript)
     return [rawScript containsString:@"nativeCallBuff"] ||
            [rawScript containsString:@"runOnMainEvaluate"] ||
            [rawScript containsString:@"Native.callSymbol"];
+}
+
+// Why a package can't run on this iOS, or nil.
+static NSString *catalog_ios27_reason(Package *pkg)
+{
+    if (pkg.kind == PackageInstallKindCallRecordingSound) return ios27_unavailable_tool(@"callrecording");
+    if (pkg.kind == PackageInstallKindHideHomeBar) return ios27_unavailable_tool(@"homebar");
+    return ios27_unavailable_key(pkg.enabledKey) ?: ios27_unavailable_section(pkg.settingsSection);
 }
 
 + (NSArray<Package *> *)repoPackages
@@ -86,7 +95,8 @@ static BOOL catalog_repo_script_requires_native_bridge(NSString *rawScript)
             NSString *tweakAuthor = catalog_string_or_empty(tweak[@"author"]);
             if (tweakAuthor.length > 0) pkg.author = tweakAuthor;
             NSString *rawScript = [d stringForKey:repotweaks_script_defaults_key(url, tweakID)];
-            NSString *unsupportedReason = repotweaks_unsupported_reason(tweak);
+            NSString *unsupportedReason = repotweaks_unsupported_reason(tweak) ?:
+                ios27_unavailable_key(pkg.repoNativeEnabledKey ?: kSettingsQuickLoaderEnabled);
             if (unsupportedReason.length > 0) {
                 pkg.installDisabledReason = unsupportedReason;
                 pkg.unstableWarning = unsupportedReason;
@@ -569,7 +579,7 @@ static const NSInteger kSecAutomationBanners = SectionAutomationBanners;
 
             [[Package alloc] initWithIdentifier:@"com.lara.springboard-tools"
                                            name:@"SpringBoard Tools"
-                               shortDescription:@"Your dock, folder and Control Center look"
+                               shortDescription:iosMajor >= 27 ? @"Not adapted to iOS 27 yet" : @"Your dock, folder and Control Center look"
                                 longDescription:@"Applies the look set in Settings → Lara → SpringBoard Tools (dock, folders, Control Center, notifications, app switcher) together with the other tweaks, so it comes back with Apply Tweaks after a respring."
                                         version:version
                                          author:@"kolbicz"
@@ -631,7 +641,7 @@ static const NSInteger kSecAutomationBanners = SectionAutomationBanners;
                 Package *drag = [[Package alloc] initWithIdentifier:@"com.darksword.drag-coefficient"
                                                                name:@"Drag Coefficient"
                                                    shortDescription:@"Custom SpringBoard animation speed multiplier"
-                                                    longDescription:@"Overrides _UIAnimationDragCoefficient in SpringBoard to make all UIKit spring animations faster or slower.\n\nSet the coefficient in the Drag Coefficient settings panel. 50% = 0.50× (2× faster), 25% = 0.25× (4× faster), 100% = stock.\n\nImported from kolbicz/DarkSword-Tweaks."
+                                                    longDescription:@"Overrides _UIAnimationDragCoefficient in SpringBoard to make all UIKit spring animations faster or slower.\n\nSet the coefficient in the Drag Coefficient settings panel. 50% = 0.50× (2× faster), 25% = 0.25× (4× faster), 100% = stock.\n\nOriginally from kolbicz/DarkSword-Tweaks."
                                                             version:@"1.1"
                                                              author:@"kolbicz"
                                                            category:@"SpringBoard"
@@ -669,6 +679,12 @@ static const NSInteger kSecAutomationBanners = SectionAutomationBanners;
             carPlayWithoutSiri,
             quickLoader,
         ];
+        for (Package *pkg in list) {
+            NSString *reason = catalog_ios27_reason(pkg);
+            if (!reason) continue;
+            pkg.installDisabledReason = reason;
+            pkg.unstableWarning = reason;   // the banner on the package page
+        }
     });
     NSArray<Package *> *repoPackages = [self repoPackages];
     if (repoPackages.count == 0) return list;

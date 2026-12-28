@@ -12,6 +12,7 @@
 #import "DSKeepAlive.h"
 #import "tweaks/darksword_layout.h"
 #import "LogTextView.h"
+#import "installer/PackageQueue.h"
 #import <signal.h>
 #import <sys/stat.h>
 #import <sys/utsname.h>
@@ -70,6 +71,49 @@ static dispatch_source_t g_sigterm_source;
     ds_keepalive_apply_enabled([[NSUserDefaults standardUserDefaults] boolForKey:kSettingsKeepAlive]);
     [self installTerminationHandlers];
     [self installBarAppearances];
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"TerminusAutoConfirmQueue"]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            PackageQueue *queue = [PackageQueue sharedQueue];
+            printf("[INSTALLER] TerminusAutoConfirmQueue pending=%ld installs=%lu uninstalls=%lu\n",
+                   (long)queue.pendingCount,
+                   (unsigned long)queue.queuedInstalls.count,
+                   (unsigned long)queue.queuedUninstalls.count);
+            for (Package *package in queue.queuedInstalls) {
+                printf("[INSTALLER] TerminusAutoConfirmQueue queued name=%s kind=%ld key=%s\n",
+                       package.name.UTF8String, (long)package.kind,
+                       package.enabledKey.UTF8String ?: "(none)");
+            }
+            BOOL started = [queue commit];
+            printf("[INSTALLER] TerminusAutoConfirmQueue commit started=%d\n",
+                   started);
+        });
+    }
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"TerminusAutoRunTweaks"]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            printf("[SETTINGS] TerminusAutoRunTweaks starting settings_run_actions\n");
+            settings_run_actions();
+        });
+    }
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"TerminusForceStaticTweaks"]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            NSArray<NSString *> *keys = @[
+                kSettingsSBCEnabled, kSettingsLayoutExtrasEnabled,
+                kSettingsDSDisableAppLibrary, kSettingsDSDisableIconFlyIn,
+                kSettingsDSZeroWakeAnimation,
+                kSettingsDSZeroBacklightFade, kSettingsDSDoubleTapToLock,
+                kSettingsDSDragCoefficientEnabled, kSettingsLockedPreviewsEnabled,
+            ];
+            NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+            for (NSString *key in keys) [defaults setBool:YES forKey:key];
+            [defaults synchronize];
+            printf("[SETTINGS] TerminusForceStaticTweaks enabled %lu keys\n",
+                   (unsigned long)keys.count);
+            settings_run_actions();
+        });
+    }
     cyanide_launch_trace("didFinishLaunching: exit");
     return YES;
 }

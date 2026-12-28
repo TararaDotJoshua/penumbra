@@ -12,16 +12,17 @@
 #import "SettingsViewController.h"
 #import "tweaks/location_services.h"
 #import "installer/InstallProgressViewController.h"
-#import "FileBrowserViewController.h"
-#import "Localization/CyanideLanguage.h"
+#import "UpdateChecker.h"
 #import "Penumbra/PenumbraToolboxBridge.h"
 #import "Penumbra/PenumbraManager.h"
-#import "TaskRop/Exception.h"   // round 30: excport lifecycle gate (early close)
 
 /// SwiftUI home panel (Cyanide/Penumbra/PenumbraHome.swift)
 @interface PenumbraHomeHost : NSObject
 + (UIViewController *)makeViewController;
 @end
+#import "FileBrowserViewController.h"
+#import "Localization/CyanideLanguage.h"
+#import "TaskRop/Exception.h"   // round 30: excport lifecycle gate (early close)
 
 // Did this request launch Cyanide? "A scene already exists" is not the test:
 // a Control Center toggle or Shortcuts action (openAppWhenRun) launches the
@@ -144,9 +145,9 @@ static BOOL scene_request_launched_app(void)
 
 @interface SceneDelegate ()
 @property (nonatomic, assign) BOOL didSelectInitialTab;
-// Penumbra: "Auto-activate on launch" is attempted at most once per process.
+// Penumbra: auto-activate on launch is attempted at most once per process.
 @property (nonatomic, assign) BOOL didAutoActivate;
-// Penumbra: the storyboard tab UI, kept alive as the toolbox.
+// Penumbra: the storyboard tab UI, kept alive as the legacy tweak toolbox.
 @property (nonatomic, strong) UIViewController *penumbraLegacyRoot;
 // A shortcut URL waiting for the scene to become active: kernel access is
 // gated off until then (excport gate), so actions can't run any earlier.
@@ -256,10 +257,8 @@ static CYLocationRequestCompletion g_scene_intent_completion = nil;
     g_scene_intent_url = nil;
     g_scene_intent_completion = nil;
     [self coverEarlyForURL:self.pendingActionURL];
-
     // Penumbra: the SwiftUI home panel is the root. The storyboard tab UI is
-    // kept aside (and handed to the toolbox bridge) for the "Advanced
-    // (compatibility)" entry until its screens are rebuilt in SwiftUI.
+    // kept aside (handed to the toolbox bridge) for the legacy tweak screens.
     UIViewController *tabRoot = self.window.rootViewController;
     if (tabRoot && [tabRoot isKindOfClass:UITabBarController.class]) {
         self.penumbraLegacyRoot = tabRoot;
@@ -382,8 +381,8 @@ static BOOL scene_is_power_url(NSURL *url) {
 }
 
 // Strictly parses cyanide://location-services/<toggle|on|off>
-// [?keepInSwitcher=<1|0>][&log=<1|0>] (also under the com.sociart.penumbra
-// and penumbra schemes). Anything else — another scheme, extra path parts, an unknown
+// [?keepInSwitcher=<1|0>][&log=<1|0>] (also under the com.zeroxjf.ios-cyanide1
+// scheme). Anything else — another scheme, extra path parts, an unknown
 // action or option, or an unclear value — is rejected, never treated as a
 // toggle. Returns NO with *error set.
 static BOOL scene_parse_bool(NSString *value, BOOL *out)
@@ -1165,32 +1164,6 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
     }
 }
 
-// Penumbra: the home panel's "Auto-activate on launch" toggle. The old tab UI
-// read AutoRunKexploit in ViewController.viewDidLoad, which is no longer in the
-// root chain, so honour it here once the scene is active (the excport gate is
-// open again by then). One attempt per process, never during a shortcut action.
-- (void)autoActivateIfNeeded {
-    if (self.didAutoActivate) return;
-    if (![PenumbraManager autoActivate]) return;
-    self.didAutoActivate = YES;
-    if ([PenumbraManager isActivated]) return;
-    if (![PenumbraManager isVulnerableIOS] || ![PenumbraManager matchedProfile]) {
-        log_user("[AUTO] auto-activate skipped: no kernel window or matching profile\n");
-        return;
-    }
-    log_user("[AUTO] auto-activate on launch\n");
-    [PenumbraManager activateWithProgress:^(NSString *line) {
-        log_user("[AUTO] %s\n", line.UTF8String ?: "");
-    } completion:^(BOOL ok, NSString *message) {
-        // activateWithProgress: completes on the main queue.
-        log_user("[AUTO] %s\n", message.UTF8String ?: (ok ? "done" : "failed"));
-        [[NSNotificationCenter defaultCenter]
-            postNotificationName:PenumbraManagerAutoActivateDidFinishNotification
-                          object:nil
-                        userInfo:@{ @"ok": @(ok), @"message": message ?: @"" }];
-    }];
-}
-
 - (void)selectInitialTabIfNeeded {
     if (self.didSelectInitialTab) return;
     // Penumbra: the window root is the SwiftUI home panel; the storyboard tab
@@ -1201,9 +1174,8 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
     // The legacy tab controller is kept off-window behind the SwiftUI home
     // panel. On iOS 27, forcing a selection while it is not attached to the
     // window can trip UIKit's "view controller isn't a child" assertion.
-    // Its default selected index is already 0, so only touch it when attached.
     if (tab.isViewLoaded && tab.view.window) {
-        tab.selectedIndex = 0; // Home tab (tab 0)
+        tab.selectedIndex = 0; // Packages tab
     }
 }
 
@@ -1216,11 +1188,53 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
 }
 
 
+- (void)runUpdateCheck {
+    UITabBarController *tab = (UITabBarController *)self.window.rootViewController;
+    if (![tab isKindOfClass:UITabBarController.class]) return;
+    // UpdateChecker walks `presentedViewController` to find the topmost VC and
+    // presents from there, so the update prompt surfaces above whatever is up.
+    [[UpdateChecker shared] checkForUpdatesIfNeededFrom:tab];
+}
+
 - (void)sceneDidBecomeActive:(UIScene *)scene {
     cyanide_launch_trace("sceneDidBecomeActive: entry");
     [self selectInitialTabIfNeeded];
     settings_application_did_become_active();
     [self showBlockedLinkNoticeIfNeeded];
+
+    // Hidden iOS 27 validation hook. `devicectl device process launch` can
+    // pass -TerminusSelfTest YES (and -TerminusRemoteCallSelfTest YES); the
+    // real root is MainTabBarController, so the old ViewController authorun
+    // hook is not on this path. Run once per process after the scene is up.
+    static BOOL g_terminusSelfTestStarted = NO;
+    if (!g_terminusSelfTestStarted &&
+        [[NSUserDefaults standardUserDefaults] boolForKey:@"TerminusSelfTest"]) {
+        g_terminusSelfTestStarted = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 800 * NSEC_PER_MSEC),
+                       dispatch_get_main_queue(), ^{
+            settings_run_actions();
+        });
+    }
+    // Penumbra: auto-activate on launch (once per process, never during a shortcut action).
+    if (!self.didAutoActivate && [PenumbraManager autoActivate] && !self.pendingActionURL && !self.actionInProgress) {
+        self.didAutoActivate = YES;
+        if (![PenumbraManager isActivated]) {
+            if (![PenumbraManager isVulnerableIOS] || ![PenumbraManager matchedProfile]) {
+                log_user("[AUTO] auto-activate skipped: no kernel window or matching profile\n");
+            } else {
+                log_user("[AUTO] auto-activate on launch\n");
+                [PenumbraManager activateWithProgress:^(NSString *line) {
+                    log_user("[AUTO] %s\n", line.UTF8String ?: "");
+                } completion:^(BOOL ok, NSString *message) {
+                    log_user("[AUTO] %s\n", message.UTF8String ?: (ok ? "done" : "failed"));
+                    [[NSNotificationCenter defaultCenter]
+                        postNotificationName:PenumbraManagerAutoActivateDidFinishNotification
+                                      object:nil
+                                    userInfo:@{ @"ok": @(ok), @"message": message ?: @"" }];
+                }];
+            }
+        }
+    }
     g_scene_idle_active_since_ns = (!self.pendingActionURL && !self.actionInProgress)
         ? clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) : 0;
     if (self.pendingActionURL) {
@@ -1244,9 +1258,10 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
             return; // Do not present an update prompt over this action's return.
         }
     }
-    // Penumbra: the app is pinned at 0.0.1 and upstream Cyanide updates are
-    // synced by the project, so there is no in-app update check here.
-    if (!self.actionInProgress && !self.pendingActionURL) [self autoActivateIfNeeded];
+    // Runs every foreground; UpdateChecker enforces a per-process + 24-hour
+    // persisted throttle so the API isn't hammered.
+    // A shortcut run owns the screen: no update prompt over its log.
+    if (!self.actionInProgress && !self.pendingActionURL) [self runUpdateCheck];
 }
 
 

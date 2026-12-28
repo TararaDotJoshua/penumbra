@@ -8,6 +8,7 @@
 //
 
 #import "LaraViewController.h"
+#import "utils/file_access.h"
 #import "SettingsViewController.h"
 #import "tweaks/lara_tools.h"
 #import "tweaks/app_decrypt.h"
@@ -174,6 +175,8 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
         }
         BOOL limit = me.tool == LaraToolAppLimit, cards = me.tool == LaraToolCards, decrypt = me.tool == LaraToolDecrypt;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            if (cards && file_access_applies())
+                (void)file_access_ensure_path(@"/private/var/mobile/Library/Passes/Cards");
             NSArray *apps = decrypt ? app_decrypt_store_apps() : cards ? lara_wallet_cards()
                           : limit ? lara_sideloaded_apps() : lara_jit_candidate_apps();
             dispatch_async(dispatch_get_main_queue(), ^{

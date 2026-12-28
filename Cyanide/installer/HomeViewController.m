@@ -7,21 +7,25 @@
 #import "../Localization/CyanideLanguage.h"
 #import "SourcesViewController.h"
 #import "../SettingsViewController.h"
+#import "../ios27_availability.h"
 #import "../tweaks/RepoTweaks.h"
 #import "../tweaks/remote_objc.h"
 #import "../LogTextView.h"
 
-static NSString * const kGitHubIssuesURL = @"https://github.com/soci-art/penumbra/issues";
-static NSString * const kGitHubRepoURL   = @"https://github.com/soci-art/penumbra";
+static NSString * const kGitHubIssuesURL = @"https://github.com/kolbicz/cyanide/issues";
+static NSString * const kGitHubRepoURL   = @"https://github.com/kolbicz/cyanide";
 
 static const CGFloat kMargin = 20.0;
+
+// The Home tools are off until they work properly on every supported device.
+// Set to YES to bring them back.
+static const BOOL kHomeToolsAvailable = NO;
 
 @interface HomeViewController ()
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UIStackView *stack;
 @property (nonatomic, weak) UIView *heroView;
 @property (nonatomic, weak) CAGradientLayer *heroGrad;
-@property (nonatomic, weak) UIView *kernelAccessRow;
 @end
 
 @implementation HomeViewController
@@ -65,20 +69,6 @@ static const CGFloat kMargin = 20.0;
                                              selector:@selector(repoSourcesEnabledDidChange:)
                                                  name:RepoSourcesEnabledDidChangeNotification
                                                object:nil];
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(kernelStateDidChange:)
-                                                 name:kSettingsRemoteCallStateDidChangeNotification
-                                               object:nil];
-}
-
-- (void)updateKernelAccessRow
-{
-    self.kernelAccessRow.hidden = settings_kernel_access_available();
-}
-
-- (void)kernelStateDidChange:(NSNotification *)note
-{
-    dispatch_async(dispatch_get_main_queue(), ^{ [self updateKernelAccessRow]; });
 }
 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
@@ -104,7 +94,6 @@ static const CGFloat kMargin = 20.0;
 - (void)viewWillAppear:(BOOL)animated
 {
     [super viewWillAppear:animated];
-    [self updateKernelAccessRow];
     // Force the pending layout so the hero card already has its final bounds
     // when this appearance's first frame is composited. The gradient layer is
     // not resized here: layoutIfNeeded runs viewDidLayoutSubviews:, which owns
@@ -428,44 +417,64 @@ static const CGFloat kMargin = 20.0;
     UIStackView *s = [self vstackInCard:card spacing:12.0];
 
     [s addArrangedSubview:[self sectionHeader:@"Tools"]];
-    // Only while there is no live or saved kernel access: then the tools can't
-    // get it by themselves on A18/M4. Runs the exploit alone, with the log.
-    // A local strong reference: the property is weak, so assigning the new
-    // view to it directly released it before it was added (no row at all).
-    UIView *kernelRow = [self bigActionButton:@"Run Exploit"
-                                          sub:@"Kernel access for the tools"
-                                         icon:@"lock.open.fill"
-                                        color:UIColor.systemPurpleColor
-                                          sel:@selector(runExploit)];
-    kernelRow.hidden = settings_kernel_access_available();
-    [s addArrangedSubview:kernelRow];
-    self.kernelAccessRow = kernelRow;
-    [s addArrangedSubview:[self bigActionButton:@"Process Viewer"
-                                          sub:@"See and quit running processes"
-                                         icon:@"list.bullet.rectangle.fill"
-                                        color:UIColor.systemIndigoColor
-                                          sel:@selector(openProcessViewer)]];
-    [s addArrangedSubview:[self bigActionButton:@"File Browser"
-                                          sub:@"Browse files and edit plists"
-                                         icon:@"folder.fill"
-                                        color:UIColor.systemBlueColor
-                                          sel:@selector(openFileBrowser)]];
-    [s addArrangedSubview:[self bigActionButton:@"Daemon Manager"
-                                          sub:@"Turn system services off and on"
-                                         icon:@"gearshape.2.fill"
-                                        color:UIColor.systemTealColor
-                                          sel:@selector(openDaemons)]];
-    [s addArrangedSubview:[self bigActionButton:@"Cache Cleaner"
-                                          sub:@"Free space from app caches"
-                                         icon:@"trash.fill"
-                                        color:UIColor.systemCyanColor
-                                          sel:@selector(openCleaner)]];
-    [s addArrangedSubview:[self bigActionButton:@"System Info"
-                                          sub:@"Battery, uptime, kernel access, storage"
-                                         icon:@"info.circle.fill"
-                                        color:UIColor.systemGreenColor
-                                          sel:@selector(openSystemInfo)]];
+    if (!kHomeToolsAvailable) {
+        [s addArrangedSubview:[self bigActionButton:@"Packages"
+                                              sub:@"Use the tweak packages for now"
+                                             icon:@"shippingbox.fill"
+                                            color:UIColor.systemBlueColor
+                                              sel:@selector(openPackagesTab)]];
+    }
+    [s addArrangedSubview:[self toolButton:@"Process Viewer"
+                                     sub:@"See and quit running processes"
+                                    icon:@"list.bullet.rectangle.fill"
+                                   color:UIColor.systemIndigoColor
+                                     sel:@selector(openProcessViewer)]];
+    // Needs no kernel access on iOS 27, so it doesn't wait for the other tools.
+    [s addArrangedSubview:[self button:@"File Browser"
+                                   sub:@"Browse files and edit plists"
+                                  icon:@"folder.fill"
+                                 color:UIColor.systemBlueColor
+                                   sel:@selector(openFileBrowser)
+                             available:!ios27_unavailable_tool(@"filebrowser")]];
+    [s addArrangedSubview:[self toolButton:@"Daemon Manager"
+                                     sub:@"Turn system services off and on"
+                                    icon:@"gearshape.2.fill"
+                                   color:UIColor.systemTealColor
+                                     sel:@selector(openDaemons)]];
+    [s addArrangedSubview:[self toolButton:@"Cache Cleaner"
+                                     sub:@"Free space from app caches"
+                                    icon:@"trash.fill"
+                                   color:UIColor.systemCyanColor
+                                     sel:@selector(openCleaner)]];
+    [s addArrangedSubview:[self toolButton:@"System Info"
+                                     sub:@"Battery, uptime, kernel access, storage"
+                                    icon:@"info.circle.fill"
+                                   color:UIColor.systemGreenColor
+                                     sel:@selector(openSystemInfo)]];
     return card;
+}
+
+// A Tools row. While the tools are off it is dimmed, says so and ignores taps.
+- (UIView *)toolButton:(NSString *)title sub:(NSString *)sub icon:(NSString *)iconName color:(UIColor *)color sel:(SEL)sel
+{
+    return [self button:title sub:sub icon:iconName color:color sel:sel available:kHomeToolsAvailable];
+}
+
+- (UIView *)button:(NSString *)title sub:(NSString *)sub icon:(NSString *)iconName color:(UIColor *)color
+               sel:(SEL)sel available:(BOOL)available
+{
+    UIView *row = [self bigActionButton:title
+                                    sub:available ? sub : @"Not yet available"
+                                   icon:iconName
+                                  color:available ? color : UIColor.systemGrayColor
+                                    sel:sel];
+    if (!available) {
+        row.alpha = 0.55;
+        for (UIView *v in row.subviews) {
+            if ([v isKindOfClass:UIButton.class]) ((UIButton *)v).enabled = NO;
+        }
+    }
+    return row;
 }
 
 #pragma mark - Get Started
@@ -477,11 +486,12 @@ static const CGFloat kMargin = 20.0;
 
     [s addArrangedSubview:[self sectionHeader:@"Get Started"]];
 
-    [s addArrangedSubview:[self bigActionButton:@"Open QuickLoader"
-                                          sub:@"Run a local .js tweak file"
-                                         icon:@"bolt.fill"
-                                        color:UIColor.systemOrangeColor
-                                          sel:@selector(openQuickLoader)]];
+    [s addArrangedSubview:[self button:@"Open QuickLoader"
+                                   sub:@"Run a local .js tweak file"
+                                  icon:@"bolt.fill"
+                                 color:UIColor.systemOrangeColor
+                                   sel:@selector(openQuickLoader)
+                             available:!ios27_unavailable_key(kSettingsQuickLoaderEnabled)]];
     if (repotweaks_sources_enabled()) {
         [s addArrangedSubview:[self bigActionButton:@"Add a Source"
                                               sub:@"Browse and install JS tweaks from repos"
@@ -801,21 +811,6 @@ static const CGFloat kMargin = 20.0;
             return;
         }
     }
-}
-
-- (void)runExploit
-{
-    __weak typeof(self) weakSelf = self;
-    settings_run_exploit_with_log(self, ^(BOOL ready) {
-        typeof(self) me = weakSelf;
-        [me updateKernelAccessRow];
-        if (!ready || !me || me.presentedViewController) return;
-        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Kernel Access Ready"
-            message:@"Process Viewer, File Browser, Daemon Manager, Cache Cleaner and System Info can use it now."
-            preferredStyle:UIAlertControllerStyleAlert];
-        [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [me presentViewController:ac animated:YES completion:nil];
-    });
 }
 
 - (void)openProcessViewer

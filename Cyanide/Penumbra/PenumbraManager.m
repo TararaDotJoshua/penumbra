@@ -5,7 +5,7 @@
 
 #import "PenumbraManager.h"
 #import "../kexploit/kexploit_opa334.h"
-#import "../kexploit/terminus_bridge.h"
+#import "../kexploit/terminus_backend.h"
 #import "../SettingsViewController.h"
 #import <UIKit/UIKit.h>
 #import <sys/sysctl.h>
@@ -40,7 +40,9 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
 }
 
 + (BOOL)isVulnerableIOS {
-    return terminus_is_supported_ios27();
+    NSString *v = UIDevice.currentDevice.systemVersion ?: @"0";
+    return [v compare:@"27.0" options:NSNumericSearch] != NSOrderedAscending &&
+           [v compare:@"27.2.1" options:NSNumericSearch] != NSOrderedDescending;
 }
 
 + (NSArray<NSDictionary *> *)availableProfiles {
@@ -91,7 +93,7 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
 }
 
 + (BOOL)isActivated {
-    return terminus_backend_active() || kexploit_krw_peek_live();
+    return terminus_backend_is_active() || kexploit_krw_peek_live();
 }
 
 + (NSString *)statusReport {
@@ -112,8 +114,8 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
     if (active) {
         [s appendFormat:@"kernel_base：0x%llx\n", (unsigned long long)g_kernel_base];
         [s appendFormat:@"kernel_slide：0x%llx\n", (unsigned long long)g_kernel_slide];
-        NSString *backend = terminus_bridge_status();
-        if (backend.length) [s appendFormat:@"后端：%@\n", backend];
+        const char *pn = terminus_backend_profile_name();
+        [s appendFormat:@"后端：Terminus (%s)\n", pn ?: "?"];
     }
     [s appendFormat:@"自动激活：%@\n", [self autoActivate] ? @"开" : @"关"];
     [s appendString:@"\n说明：半越狱不绕过 SPTM，重启后失效，需重新激活。\n"];
@@ -190,7 +192,7 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
 + (void)deactivate {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         kexploit_terminal_cleanup();
-        terminus_bridge_deinit();
+        terminus_backend_shutdown();
     });
 }
 

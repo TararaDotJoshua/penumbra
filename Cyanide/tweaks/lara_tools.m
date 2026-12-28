@@ -93,6 +93,8 @@ bool lara_upside_down_enable_in_session(void)
     uint64_t home        = lara_instance_method("SBHomeScreenViewController", "supportedInterfaceOrientations");
     uint64_t lock        = lara_instance_method("SBCoverSheetPrimarySlidingViewController", "supportedInterfaceOrientations");
     uint64_t mode        = lara_instance_method("SBTraitsSceneParticipantDelegate", "_orientationMode");
+    // iOS 27 renamed it; still an integer mode, read by _supportedOrientations.
+    if (!mode) mode      = lara_instance_method("SBTraitsSceneParticipantDelegate", "_orientationModeForDisplayConfiguration:");
     uint64_t supported   = lara_instance_method("SBTraitsSceneParticipantDelegate", "_supportedOrientations");
     uint64_t return1     = lara_instance_method("SBCoverSheetPrimarySlidingViewController", "_canShowWhileLocked");
     uint64_t return6     = lara_instance_method("SBShelfExpansionSwitcherModifier", "transactionCompletionOptions");

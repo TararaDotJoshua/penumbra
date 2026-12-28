@@ -4,6 +4,10 @@
 //
 //  Created by seo on 4/4/26.
 //
+//  Parts of this file adapt Terminus code, which remains under GPL-3.0.
+//  Copyright (C) 2026 Terminus contributors. Adapted since 2026-12-26.
+//  See Cyanide/terminus/NOTICE-Terminus.txt.
+//
 
 #import <stdbool.h>
 #import <stdint.h>
@@ -21,3 +25,8 @@ bool thread_resume_wrapper(mach_port_t machThread);
 // Installs the signing keys and reads both back (F-10). false = a write did
 // not land (or could not be verified): do not resume the thread to sign.
 bool thread_set_pac_keys(uint64_t threadAddr, uint64_t keyA, uint64_t keyB);
+
+// iOS 27 (Terminus) only. Sets ARM_MACHINE_THREAD_DISABLE_USER_JOP on the
+// target thread so exception-reply/thread_set_state conversion applies raw
+// pc/lr without a per-task JOP signature. No-op (true) on older builds.
+bool thread_disable_user_jop(uint64_t threadAddr);

@@ -196,6 +196,9 @@ extern NSString * const kSettingsActionsDidCompleteMessageKey;
 // Completion message of the main chain run when the exploit stage fails to
 // acquire KRW. The progress UI matches on this to offer its Run Again button.
 extern NSString * const kSettingsRunKRWFailedMessage;
+// Completion message when only a device restart helps. The progress UI matches
+// on this to offer its Restart button in place of Run Again.
+extern NSString * const kSettingsRunNeedsRestartMessage;
 
 // Re-runs the chain in the same mode (full Apply vs pending-only) as the last
 // invocation. Used by the progress UI's Run Again button after a KRW failure.
@@ -226,6 +229,8 @@ void settings_register_defaults(void);
 BOOL settings_device_supported(void);
 // Why this device / iOS version isn't supported (for the unsupported screen).
 NSString *settings_unsupported_message(void);
+// YES when support for this device may arrive in a later release (iOS 27).
+BOOL settings_unsupported_may_change(void);
 // The Process Viewer and File Browser screens, for pushing from elsewhere
 // (Home's quick tools).
 UIViewController *settings_make_process_viewer(void);
@@ -327,6 +332,8 @@ void settings_tool_needs_exploit(UIViewController *tool, UITableView *tableView,
 // File work outside the sandbox for a tool screen (no SpringBoard): kernel
 // access as for Supervision, then `work` off the main thread; it may set
 // *message. Same allowFullExploit rules; completion(ok, message) on main.
+void settings_mobile_file_tool_async(const char *tag, BOOL (^work)(NSString **message),
+                                     void (^completion)(BOOL ok, NSString *message));
 void settings_kernel_file_tool_async(const char *tag, BOOL allowFullExploit,
                                      BOOL (^work)(NSString **message),
                                      void (^completion)(BOOL ok, NSString *message));

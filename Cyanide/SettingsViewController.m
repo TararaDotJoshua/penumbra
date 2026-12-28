@@ -4,6 +4,7 @@
 //
 
 #import "SettingsViewController.h"
+#import "ios27_availability.h"
 #import "MobileGestaltViewController.h"
 #import "TendiesViewController.h"
 #import "FileBrowserViewController.h"
@@ -21,6 +22,9 @@
 #import "VPhoneDebug.h"
 #import "kexploit/kexploit_opa334.h"
 #import "kexploit/offsets.h"
+#import "kexploit/terminus_backend.h"
+#import "kexploit/terminus_duo_selftest.h"
+#import "kexploit/terminus_prober.h"
 #import "kexploit/krw.h"
 #import "tweaks/sbcustomizer.h"
 #import "tweaks/location_services.h"
@@ -44,6 +48,7 @@
 #import "tweaks/themer.h"
 #import "tweaks/snowboardlite.h"
 #import "tweaks/passcode_theme.h"
+#import "utils/file_access.h"
 #import "tweaks/livewp.h"
 #import "tweaks/gravitylite.h"
 #import "tweaks/appswitchergrid.h"
@@ -62,11 +67,17 @@
 #import <objc/objc-sync.h>
 #import <sys/time.h>
 #import <sys/sysctl.h>
+// libproc is in libSystem; the SDK does not expose its headers.
+extern int proc_listpids(uint32_t type, uint32_t typeinfo, void *buffer, int buffersize);
+extern int proc_name(int pid, void *buffer, uint32_t buffersize);
+#define CY_PROC_ALL_PIDS 1
 #import <signal.h>
 #import <errno.h>
 #import <mach/mach.h>
 #import <mach/mach_host.h>
 #import <mach/host_info.h>
+extern kern_return_t mach_vm_allocate(task_t task, mach_vm_address_t *addr, mach_vm_size_t size, int flags);
+extern kern_return_t mach_vm_deallocate(task_t task, mach_vm_address_t addr, mach_vm_size_t size);
 #import "DSKeepAlive.h"
 #import "TaskRop/RemoteCall.h"
 #import "TaskRop/Exception.h"   // round 21: excport lifecycle gate
@@ -83,6 +94,7 @@
 #import "installer/PackageQueue.h"
 #import "installer/MainTabBarController.h"
 #import "docs/DocsViewController.h"
+#import "docs/LicensesViewController.h"
 #import "Localization/CyanideLanguage.h"
 #import "LanguageViewController.h"
 #import "UpdateChecker.h"
@@ -614,6 +626,8 @@ static NSString * const kSettingsFastLockXLiteRetryInterval = @"FastLockXLiteRet
 // so the two can never drift apart.
 NSString * const kSettingsRunKRWFailedMessage =
     @"Failed: kernel primitives were not acquired. Please try running chain again.";
+NSString * const kSettingsRunNeedsRestartMessage =
+    @"Restart your device, then run again.";
 
 // Auto-retry: when On, a chain run that fails to acquire KRW re-enters itself
 // instead of reporting failure, up to the attempt cap. Each attempt is an
@@ -794,6 +808,7 @@ static volatile int g_livewp_live_running = 0;
 static volatile int g_livewp_live_stop_requested = 0;
 
 static void settings_mark_tweak_applied(NSString *key, BOOL applied);
+static BOOL settings_sbtools_has_changes(NSUserDefaults *d);
 static void settings_notify_package_queue_changed_async(void);
 
 static BOOL settings_gravity_motion_can_remote_call(uint64_t generation,
@@ -1108,7 +1123,8 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsNSBarEnabled, "NSBar", settings_request_nsbar_stop, settings_stop_nsbar_registered, nsbar_forget_remote_state, settings_nsbar_running, YES, YES },
         { kSettingsNiceBarLiteEnabled, "NiceBar Lite", settings_request_nicebarlite_stop, settings_stop_nicebarlite_registered, nicebarlite_forget_remote_state, settings_nicebarlite_running, YES, YES },
         { kSettingsAxonLiteEnabled, "Axon Lite", settings_request_axonlite_stop, settings_stop_axonlite_registered, axonlite_forget_remote_state, settings_axonlite_running, YES, YES },
-        { kSettingsAppSwitcherGridEnabled, "App Switcher Grid", NULL, settings_stop_appswitchergrid_registered, appswitchergrid_forget_remote_state, NULL, YES, YES },
+        // BOTH NO: a one-time method swap that lives in SpringBoard on its own.
+        { kSettingsAppSwitcherGridEnabled, "App Switcher Grid", NULL, settings_stop_appswitchergrid_registered, appswitchergrid_forget_remote_state, NULL, NO, NO },
         // BOTH NO, like Hide Labels: the iPad Dock lives in SpringBoard on its
         // own and doesn't need the RemoteCall session pinned open (which left
         // the hijacked thread in SpringBoard; killing Cyanide then crashed it
@@ -1173,12 +1189,20 @@ static BOOL settings_cleanup_entry_has_runtime_state(NSUserDefaults *d,
     return NO;
 }
 
+// Set only for an app-termination path where the persistent Terminus helper is
+// keeping the SpringBoard target session alive. One-shot/durable tweaks
+// (cleanupOnTermination == NO) stay applied across the app close; live-loop
+// tweaks still stop because their app-side loops are going away.
+static volatile int g_settings_preserve_persistent_tweaks = 0;
+
 static BOOL settings_cleanup_entry_should_stop(NSUserDefaults *d,
                                                const SettingsSpringBoardTweakCleanupEntry *entry,
                                                BOOL springboardWillDie)
 {
     if (!entry || !entry->stop) return NO;
     if (!settings_cleanup_entry_has_runtime_state(d, entry)) return NO;
+    if (g_settings_preserve_persistent_tweaks && !entry->cleanupOnTermination)
+        return NO;
 
     BOOL running = entry->isRunning && entry->isRunning();
 
@@ -1635,6 +1659,10 @@ BOOL settings_tweak_is_applied(NSString *key)
 BOOL settings_tweak_needs_apply(NSString *key)
 {
     if (!key) return NO;
+    // With nothing changed from Apple's look a run skips SpringBoard Tools, so
+    // it would otherwise stay "pending" forever.
+    if ([key isEqualToString:kSettingsSBToolsWithTweaks] &&
+        !settings_sbtools_has_changes(NSUserDefaults.standardUserDefaults)) return NO;
     if (!settings_tweak_is_applied(key)) return YES;
     NSMutableSet *requested = settings_reapply_requested_set();
     @synchronized (requested) { return [requested containsObject:key]; }
@@ -2299,7 +2327,12 @@ static void settings_handle_springboard_restart(void)
 
             settings_forget_springboard_tweak_state_locked();
             if (hadSession) {
-                abandon_remote_call();
+                // A Duo session also owns a thread and the worker connection;
+                // stopping it releases both, so the next run can connect.
+                if (TerminusDuoRemoteCallSupported())
+                    TerminusDuoGeneralSessionStopForSpringBoardRestart();
+                else
+                    abandon_remote_call();
             }
         }
         printf("[SETTINGS] SpringBoard restart observed; dropped RemoteCall state (hadSession=%d)\n",
@@ -2964,25 +2997,21 @@ BOOL settings_device_supported(void)
     return YES;
 #endif
 
-    // iPhone 17 and newer (A19 / A19 Pro) and the M5 iPad Pro: Memory Integrity
-    // Enforcement blocks the exploit, so refuse up front rather than failing
-    // later with no explanation.
-    if (is_unsupported_new_device()) return NO;
+    // Served by the Terminus ANE backend: a profile proves the exact
+    // machine/build, and the backend checks its own offset table.
+    if (terminus_backend_target_supported()) return YES;
 
-    BOOL ios17to18 =
-        settings_compare_system_version(@"17.0") != NSOrderedAscending &&
-        settings_compare_system_version(@"18.7.1") != NSOrderedDescending;
+    // This version of Cyanide runs on iOS 27.0 to 27.2.1 only. The DarkSword
+    // code for iOS 17 to 26 is still in the tree, but nothing reaches it.
+    return NO;
+}
 
-    BOOL ios26 =
-        settings_compare_system_version(@"26.0") != NSOrderedAscending &&
-        settings_compare_system_version(@"26.0.1") != NSOrderedDescending;
-
-    // iOS 27 backend: Terminus (ANE HWX parser bug), exact device/build profiles.
-    BOOL ios27 =
-        settings_compare_system_version(@"27.0") != NSOrderedAscending &&
-        settings_compare_system_version(@"27.2.1") != NSOrderedDescending;
-
-    return ios17to18 || ios26 || ios27;
+// iOS 27 support grows one device/build profile at a time, so an unsupported
+// iOS 27 device may be added later; anything older will not change.
+BOOL settings_unsupported_may_change(void)
+{
+    return settings_compare_system_version(@"27.0") != NSOrderedAscending &&
+           settings_compare_system_version(@"27.2.1") != NSOrderedDescending;
 }
 
 NSString *settings_unsupported_message(void)
@@ -2991,12 +3020,24 @@ NSString *settings_unsupported_message(void)
 #if CYANIDE_VPHONE_DEBUG
     return [NSString stringWithFormat:@"VPhone debug build is bypassing Cyanide's iOS version gate on iOS %@.", version];
 #endif
-    if (is_unsupported_new_device()) {
-        return @"Not supported on this device: Memory Integrity Enforcement "
-                "(iPhone 17 and newer, M5 iPad Pro) blocks the kernel exploit "
-                "this relies on.";
+    if (settings_unsupported_may_change()) {
+        // Issue #5: say exactly what was detected and why, so people on an
+        // unlisted model (e.g. iPhone 18 Pro Max) know it is expected.
+        char machine[64] = {0}, build[32] = {0};
+        size_t machineSize = sizeof(machine), buildSize = sizeof(build);
+        if (sysctlbyname("hw.machine", machine, &machineSize, NULL, 0) != 0)
+            strlcpy(machine, "unknown", sizeof(machine));
+        if (sysctlbyname("kern.osversion", build, &buildSize, NULL, 0) != 0)
+            strlcpy(build, "unknown", sizeof(build));
+        return [NSString stringWithFormat:
+            @"Not supported yet: %s on iOS %@ (%s).\n\n"
+             "On iOS 27, Cyanide only runs on exact device and build pairs it "
+             "has kernel offsets for. This one isn't included yet.\n\n"
+             "The supported list is at github.com/kolbicz/Cyanide-terminus.",
+            machine, version, build];
     }
-    return [NSString stringWithFormat:@"Not supported on iOS %@. Supported: iOS/iPadOS 17.0-18.7.1, 26.0-26.0.1 (DarkSword), or 27.0-27.2.1 (Terminus, exact device/build profile only).", version];
+    return [NSString stringWithFormat:
+        @"Not supported on iOS %@.\n\nThis version of Cyanide needs iOS or iPadOS 27.0 to 27.2.1.", version];
 }
 
 // Stage timing for the apply log. Each settings_progress() closes the previous
@@ -3033,6 +3074,26 @@ static void settings_stage_open(const char *name)
     strlcpy(g_stage_name, name ?: "", sizeof(g_stage_name));
     r_perf_snapshot(&g_stage_perf0);
     g_stage_t0_ns = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+}
+
+static void settings_destroy_springboard_remote_call_locked_internal_ex(const char *reason, BOOL notifyState, BOOL preserveApplied);
+
+// The Duo session can end in the middle of a run: SpringBoard restarted, or its
+// main thread had to be given back before the watchdog killed it. Every later
+// call would fail, so the run stops here. Returns the message to finish with,
+// or nil while the session is fine. Call with settings_rc_lock() held.
+static NSString *settings_run_session_lost_locked(void)
+{
+    bool restarted = false;
+    if (!remote_call_duo_session_lost(&restarted)) return nil;
+    settings_destroy_springboard_remote_call_locked_internal_ex(
+        restarted ? "respring during run" : "session ended during run",
+        YES, !restarted);
+    NSString *message = restarted
+        ? @"SpringBoard restarted during the run — run it again."
+        : @"Stopped early so SpringBoard doesn't restart by itself. Respring, then run it again.";
+    log_user("[RUN] %s\n", message.UTF8String);
+    return message;
 }
 
 static void settings_progress(NSUInteger *step, NSUInteger total, const char *message)
@@ -3374,6 +3435,8 @@ static BOOL settings_ensure_kexploit_recovery_only(void)
     return YES;
 }
 
+static NSString * const kSettingsVerboseLoggingEnabled;
+
 static BOOL settings_ensure_springboard_remote_call_locked(void)
 {
     r_settle_set_mode((int)[[NSUserDefaults standardUserDefaults] integerForKey:kSettingsRemoteSettleMode]);
@@ -3447,6 +3510,39 @@ static BOOL settings_ensure_springboard_remote_call_locked(void)
                "SpringBoard hijack\n");
     }
 
+    if (TerminusDuoRemoteCallSupported()) {
+        if (g_springboard_connect_progress) g_springboard_connect_progress();
+        log_user("[SESSION] Opening Duo SpringBoard session...\n");
+        NSString *duoError = nil;
+        // The Duo general session has its own logger; without passing one through
+        // here its RC DUO lines only go to stderr and never reach live.log. Wire
+        // the Verbose logging toggle to the session logger so channel-opening
+        // diagnostics are visible in the shareable log.
+        const bool verboseDuo = [[NSUserDefaults standardUserDefaults]
+                                 boolForKey:kSettingsVerboseLoggingEnabled];
+        BOOL started = NO;
+        if (verboseDuo) {
+            started = TerminusDuoGeneralSessionStartWithLogger(
+                ^(NSString *line) {
+                    if (line.length) log_user("%s\n", line.UTF8String);
+                }, &duoError);
+        } else {
+            started = TerminusDuoGeneralSessionStart(&duoError);
+        }
+        if (started) {
+            g_springboard_rc_ready = 1;
+            g_springboard_session_seen = 1;
+            g_springboard_sandbox_escaped = 0;
+            settings_notify_remote_call_state_changed();
+            log_user("[SESSION] Duo SpringBoard session opened (pid=%d)\n",
+                     remote_call_current_pid());
+            return YES;
+        }
+        log_user("[SESSION] Duo SpringBoard session failed: %s\n",
+                 duoError.UTF8String ?: "unknown");
+        return NO;
+    }
+
     if (g_springboard_connect_progress) g_springboard_connect_progress();
     for (int attempt = 1; attempt <= kSettingsSpringBoardRCMaxAttempts; attempt++) {
         int timeoutMS = (attempt == 1) ? kSettingsSpringBoardRCFirstExceptionTimeoutMS
@@ -3481,6 +3577,21 @@ static BOOL settings_ensure_springboard_remote_call_locked(void)
 static void settings_destroy_springboard_remote_call_locked_internal_ex(const char *reason, BOOL notifyState, BOOL preserveApplied)
 {
     if (!g_springboard_rc_ready) return;
+
+    if (TerminusDuoRemoteCallSupported()) {
+        printf("[SETTINGS] stopping Duo SpringBoard session%s%s\n",
+               reason ? ": " : "", reason ?: "");
+        if (reason && strstr(reason, "respring")) {
+            TerminusDuoGeneralSessionStopForSpringBoardRestart();
+        } else {
+            TerminusDuoGeneralSessionStop();
+        }
+        g_springboard_rc_ready = 0;
+        g_springboard_sandbox_escaped = 0;
+        if (notifyState)
+            settings_notify_remote_call_state_changed_preserving_applied(preserveApplied);
+        return;
+    }
 
     printf("[SETTINGS] destroying SpringBoard RemoteCall session%s%s\n",
            reason ? ": " : "", reason ?: "");
@@ -3520,6 +3631,8 @@ static void settings_restart_step(float fraction, NSString *step, NSTimeInterval
     if (!progress) return;
     dispatch_async(dispatch_get_main_queue(), ^{ progress(fraction, step, over, -1); });
 }
+
+static void pm_teardown_fastkill_session_for_terminate(const char *reason);
 
 static BOOL settings_prepare_for_restart_sync(BOOL reboot)
 {
@@ -3593,6 +3706,12 @@ static BOOL settings_prepare_for_restart_sync(BOOL reboot)
             settings_destroy_springboard_remote_call_locked("pre-respring cleanup");
         }
     }
+
+    // A warm Process Viewer launchd session needs live KRW to restore its
+    // trapped thread; tear it down before terminal cleanup, as the app-exit
+    // path already does. Terminus has no launchd-anchored carrier to recover
+    // from, so deinit must not strand a hijacked thread.
+    pm_teardown_fastkill_session_for_terminate("pre-respring cleanup");
 
     if (g_kexploit_done) {
         bool parked = kexploit_terminal_cleanup();
@@ -3680,6 +3799,10 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
     settings_end_statbar_background_task_async("terminal KRW cleanup");
     settings_wait_live_loops_stopped_for_switch("terminal KRW cleanup");
 
+    const bool terminating = reason &&
+        (strstr(reason, "WillTerminate") != NULL ||
+         strcmp(reason, "SIGTERM") == 0);
+
     @synchronized (settings_rc_lock()) {
         if (g_springboard_rc_ready) {
             // An action that left the channel open (Automation Banners probe,
@@ -3695,11 +3818,34 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
                 printf("[SETTINGS] terminal cleanup: KRW idle-detached with the SpringBoard channel open — "
                        "forced reattach %s\n", reattached ? "OK" : "FAILED");
             }
+            // If the helper keeps the target session alive, preserve the
+            // one-shot static tweaks across an ordinary app close instead of
+            // stopping them here. Live-loop entries still stop below, and a
+            // manual Clean Up (terminating == false) still stops everything.
+            // On Terminus, preserve one-shot static tweaks even on the first
+            // close (before the helper owns the target session). The patches
+            // live in SpringBoard; the app-side local target session stopping
+            // is not a reason to revert them. A manual Clean Up still reverts
+            // everything because terminating == false there.
+            const bool preservingTweaks = terminating &&
+                ((terminus_backend_is_helper_client() &&
+                  TerminusDuoGeneralSessionActive()) ||
+                 terminus_backend_target_supported());
+            if (preservingTweaks) g_settings_preserve_persistent_tweaks = 1;
             settings_stop_springboard_tweaks_locked("terminal cleanup", NO);
             settings_destroy_springboard_remote_call_locked(reason ?: "terminal KRW cleanup");
+            if (preservingTweaks) g_settings_preserve_persistent_tweaks = 0;
         } else {
             settings_forget_springboard_tweak_state_locked();
         }
+    }
+
+    // iOS 27 Terminus: hand the ANE/KRW carrier to a persistent helper before
+    // this process releases the local chain, but only on an app-termination
+    // path. A Clean Up leaves the app running; installing then would bind a
+    // helper that waits for this PID while this app waits for the helper.
+    if (terminating && !terminus_backend_is_helper_client()) {
+        (void)terminus_backend_install_helper();
     }
 
     // The Process Viewer's warm fastkill session holds a hijacked launchd
@@ -3946,6 +4092,22 @@ BOOL settings_krw_reattach_suppressed(void)
     return (g_app_in_background != 0 || g_screen_awake == 0);
 }
 
+// iOS 27 Terminus: on background/screen sleep, install the persistent helper
+// while the local KRW is still available. The helper waits for this process to
+// exit, so the current app must keep using its own local chain. That is
+// enforced by the helper's wait-file advertisement: while it names this PID,
+// terminus_backend_helper_available()/connect refuse the waiting helper.
+static void settings_install_terminus_helper_for_background(void)
+{
+    if (!terminus_backend_target_supported()) return;
+    if (!terminus_backend_launchd_remote_call_supported()) return;
+    if (terminus_backend_is_helper_process() ||
+        terminus_backend_is_helper_client()) return;
+    if (terminus_backend_helper_waiting_for_self()) return;
+    if (!g_kexploit_done || !kexploit_krw_ready()) return;
+    (void)terminus_backend_install_helper();
+}
+
 // Detach the KRW sockets to launchd on backgrounding so the primitive survives
 // device sleep (a session still held live by a suspended Cyanide dies across
 // sleep; one resting only in launchd's fileports does not). Live loops must be
@@ -4019,6 +4181,8 @@ void settings_detach_krw_for_background(void)
                "hijacked launchd thread can be restored\n", parked);
     }
     excport_teardown_bypass_end("background-detach");
+
+    settings_install_terminus_helper_for_background();
 }
 
 // Deliberately does NOT pull the fds back on wake any more.
@@ -4360,6 +4524,7 @@ static void settings_set_run_only_keys(NSSet<NSString *> *keys)
 static BOOL settings_enabled_tweak_should_run(NSUserDefaults *d, NSString *key, BOOL pendingOnly)
 {
     if (![d boolForKey:key]) return NO;
+    if (ios27_unavailable_key(key)) return NO;   // still on from before it was disabled
     NSSet<NSString *> *onlyKeys = pendingOnly ? settings_run_only_keys() : nil;
     if (onlyKeys) return [onlyKeys containsObject:key];
     return !pendingOnly || settings_tweak_needs_apply(key);
@@ -4581,6 +4746,12 @@ void settings_power_action_async(BOOL reboot, UIViewController *host,
         void (^finish)(BOOL, NSString *) = ^(BOOL ok, NSString *message) {
             dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(ok, message); });
         };
+        NSString *unavailable = reboot ? ios27_unavailable_tool(@"reboot") : nil;
+        if (unavailable) {
+            log_user("[REBOOT] %s\n", unavailable.UTF8String);
+            finish(NO, unavailable);
+            return;
+        }
         if (__sync_val_compare_and_swap(&g_settings_actions_running, kSettingsLockFree, kSettingsLockAction)) {
             log_user("%s Another action is still running. Try again in a moment.\n",
                      reboot ? "[REBOOT]" : "[RESPRING]");
@@ -4649,6 +4820,11 @@ void settings_carplay_unlock_async(SettingsProgressBlock progress,
     };
     if (!settings_device_supported()) {
         finish(NO, settings_unsupported_message());
+        return;
+    }
+    NSString *unavailable = ios27_unavailable_key(kSettingsCarPlayWithoutSiriEnabled);
+    if (unavailable) {
+        finish(NO, unavailable);
         return;
     }
     dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -5723,7 +5899,7 @@ BOOL settings_apply_passcode_theme_now(BOOL apply)
     // buffer and, when a chain session file is open, are appended to it. After a
     // fresh launch the queue run is what opens that file.
     @try {
-        if (!settings_ensure_kexploit()) {
+        if (!file_access_applies() && !settings_ensure_kexploit()) {
             log_user("[PASSCODE] Failed: kernel primitives were not acquired. Please try running chain again.\n");
             return NO;
         }
@@ -5896,6 +6072,7 @@ static void settings_run_nano_seed_action(void)
 
 static void settings_start_statbar_live_loop(void)
 {
+    if (ios27_unavailable_key(kSettingsStatBarEnabled)) return;
     if (!settings_device_supported()) return;
     if (settings_cleanup_in_progress()) return;
 
@@ -6210,6 +6387,7 @@ static void settings_apply_statbar_once_async(const char *reason)
 
 static void settings_start_nsbar_live_loop(void)
 {
+    if (ios27_unavailable_key(kSettingsNSBarEnabled)) return;
     if (!settings_device_supported() || settings_cleanup_in_progress()) return;
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     if (![d boolForKey:kSettingsNSBarEnabled] || !g_springboard_rc_ready) return;
@@ -6306,6 +6484,7 @@ static void settings_apply_nsbar_once_async(const char *reason)
 
 static void settings_start_nicebarlite_live_loop(void)
 {
+    if (ios27_unavailable_key(kSettingsNiceBarLiteEnabled)) return;
     if (!settings_device_supported() || settings_cleanup_in_progress()) return;
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     if (![d boolForKey:kSettingsNiceBarLiteEnabled] || !g_springboard_rc_ready) return;
@@ -6410,6 +6589,7 @@ static BOOL settings_livewp_should_play(void)
 
 static void settings_start_livewp_live_loop(void)
 {
+    if (ios27_unavailable_key(kSettingsLiveWPEnabled)) return;
     if (!settings_device_supported() || settings_cleanup_in_progress()) return;
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     if (![d boolForKey:kSettingsLiveWPEnabled] || !g_springboard_rc_ready) return;
@@ -6494,6 +6674,7 @@ static void settings_resume_livewp_after_wake_async(const char *reason)
 
 static void settings_start_axonlite_live_loop(void)
 {
+    if (ios27_unavailable_key(kSettingsAxonLiteEnabled)) return;
     if (!settings_device_supported()) return;
     if (settings_cleanup_in_progress()) return;
 
@@ -6637,6 +6818,7 @@ static void settings_start_axonlite_live_loop(void)
 
 static void settings_start_themer_live_loop(void)
 {
+    if (ios27_unavailable_key(kSettingsThemerEnabled)) return;
     if (!settings_device_supported()) return;
     if (settings_cleanup_in_progress()) return;
 
@@ -7114,6 +7296,53 @@ void settings_background_live_arm(const char *why)
     });
 }
 
+// Keep Alive's silent audio stops iOS from suspending Cyanide, which costs
+// battery all day. In the background it is only worth that while something
+// needs the process running:
+//  - an open SpringBoard session (every live tweak has one; the session must
+//    not be frozen or killed with its hijacked thread still in SpringBoard),
+//  - a live loop, run, action, cleanup or RemoteCall in progress,
+//  - kernel access that isn't handed over to launchd, since a session held by
+//    a suspended app is lost when the device sleeps.
+static BOOL settings_background_needs_keepalive(void)
+{
+    return g_springboard_rc_ready != 0 ||
+           g_settings_actions_running != 0 ||
+           settings_cleanup_in_progress() ||
+           settings_any_registered_live_loop_running() ||
+           remote_call_inflight_count() != 0 ||
+           remote_call_helper_unaccounted_count() != 0 ||
+           // Never blocks. A warm-up it reports as cold counts as in flight above.
+           pm_fastkill_warm_session_hint() ||
+           (g_kexploit_done && !kexploit_krw_sockets_detached());
+}
+
+// Releases Keep Alive after this many idle checks in a row (30 s), so a run's
+// automatic retry or a short file operation isn't cut off.
+static const int64_t kKeepAliveIdleCheckSeconds = 5;
+static const NSUInteger kKeepAliveIdleChecksBeforeRelease = 6;
+static uint64_t g_keepalive_idle_watch_generation = 0;   // main queue only
+
+// Main queue only, like the lifecycle callbacks, so a release can't race the
+// foreground return that starts Keep Alive again.
+static void settings_keepalive_idle_watch(uint64_t generation, NSUInteger idleChecks)
+{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kKeepAliveIdleCheckSeconds * (int64_t)NSEC_PER_SEC),
+                   dispatch_get_main_queue(), ^{
+        if (generation != g_keepalive_idle_watch_generation || !g_app_in_background) return;
+        NSUInteger idle = settings_background_needs_keepalive() ? 0 : idleChecks + 1;
+        if (idle < kKeepAliveIdleChecksBeforeRelease) {
+            settings_keepalive_idle_watch(generation, idle);
+            return;
+        }
+        // End the live-call window first: this is a planned stop, not the
+        // "Keep Alive stopped" case settings_background_live_watch warns about.
+        __sync_add_and_fetch(&g_background_live_generation, 1);
+        excport_gate_set_background_live(false);
+        ds_keepalive_release_idle();
+    });
+}
+
 void settings_application_did_enter_background(void)
 {
     // Round 21: refuse NEW own-process exception-port traps from this moment
@@ -7122,6 +7351,7 @@ void settings_application_did_enter_background(void)
     // under the gate mutex; the round-6 teardown below handles the rest.
     excport_gate_set_backgrounded(true);
     if (__sync_lock_test_and_set(&g_app_in_background, 1)) return;
+    settings_keepalive_idle_watch(++g_keepalive_idle_watch_generation, 0);
 
     // Make the live log panic-durable up to this point (cheap; every line is
     // already fflush'd, this adds the media sync). Do it before the early-return
@@ -7517,6 +7747,11 @@ void settings_location_services_set_async(int desired, BOOL allowFullExploit,
                     message = @"Cyanide was busy — try again in a moment.";
                     return;
                 }
+                if (ios27_unavailable_section(SectionLocationSim)) {
+                    // No session in Preferences on iOS 27.
+                    message = @"Location Services did not change. Check the log.";
+                    return;
+                }
                 // Fallback: Preferences, only if it's already running (see
                 // locationservices_set_enabled_via_running_preferences).
                 log_user("[LOCSVC] No change from SpringBoard; trying a running Preferences…\n");
@@ -7557,6 +7792,10 @@ void settings_location_services_set_async(int desired, BOOL allowFullExploit,
 // always denies is the cheapest proof that it is in effect.
 BOOL settings_filesystem_access_available(void)
 {
+    // iOS 27: no "/" extension there, only folders below /private/var/mobile.
+    if (file_access_applies())
+        return file_access_opens(@"/private/var/mobile/Library") &&
+               file_access_opens(@"/private/var/mobile/Containers/Data/Application");
     DIR *dir = opendir("/private/var/mobile/Library");
     if (!dir) return NO;
     closedir(dir);
@@ -7579,6 +7818,15 @@ void settings_unlock_filesystem_async(BOOL allowFullExploit,
     };
     if (settings_filesystem_access_available()) { finish(YES, nil); return; }
     if (!settings_device_supported()) { finish(NO, settings_unsupported_message()); return; }
+    if (file_access_applies()) {
+        // Needs no kernel access and no SpringBoard session, so no actions lock.
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *message = nil;
+            BOOL ok = file_access_ensure(&message);
+            finish(ok, ok ? @"File access is ready." : message);
+        });
+        return;
+    }
     dispatch_async(dispatch_get_global_queue(0, 0), ^{
         if (!settings_try_claim_actions_lock("File Browser",
                                              "[FILES] Another action is already running.")) {
@@ -8092,7 +8340,12 @@ void settings_battery_info_async(BOOL allowFullExploit,
                 message = @"Another action is already running. Try again when it has finished.";
             } else {
                 @try {
-                    if (settings_daemons_kernel_ready(allowFullExploit, &message)) {
+                    // iOS 27: never start a run for this unasked, on any device.
+                    BOOL ready = !allowFullExploit && file_access_applies()
+                        ? settings_ensure_kexploit_for_read()
+                        : settings_daemons_kernel_ready(allowFullExploit, &message);
+                    if (!ready && !message) message = kSettingsFullExploitRequiredMessage;
+                    if (ready) {
                         @synchronized (settings_rc_lock()) {
                             BOOL opened = !g_springboard_rc_ready;
                             if (!settings_ensure_springboard_remote_call_locked()) {
@@ -8169,6 +8422,12 @@ NSSet<NSString *> *settings_active_process_names(void)
     }
     free(buf);
     return names;
+}
+
+// iOS 27 file access starts at mobile's folder; "/" can't be listed there.
+static NSString *settings_file_browser_start_path(void)
+{
+    return file_access_applies() ? @"/private/var/mobile" : @"/";
 }
 
 UIViewController *settings_make_cleaner_viewer(void)
@@ -8283,6 +8542,33 @@ void settings_kernel_file_tool_async(const char *tag, BOOL allowFullExploit,
     });
 }
 
+// File work below /private/var/mobile. On iOS 27 that needs file access only
+// (utils/file_access.h); before it, kernel access like the tools above.
+void settings_mobile_file_tool_async(const char *tag, BOOL (^work)(NSString **message),
+                                     void (^completion)(BOOL ok, NSString *message))
+{
+    if (!file_access_applies()) {
+        settings_kernel_file_tool_async(tag, NO, work, completion);
+        return;
+    }
+    NSString *name = [NSString stringWithUTF8String:tag ?: "Tool"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL ok = NO;
+        NSString *message = nil;
+        NSString *busy = [NSString stringWithFormat:@"[%@] Another action is already running.", name];
+        if (!settings_try_claim_actions_lock(name.UTF8String, busy.UTF8String)) {
+            message = @"Another action is already running. Try again when it has finished.";
+        } else {
+            @try {
+                if (file_access_ensure(&message)) ok = work(&message);
+            } @finally {
+                settings_release_actions_lock();
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(ok, message); });
+    });
+}
+
 void settings_application_did_become_active(void)
 {
     // Round 31: same reorder as will_enter_foreground — the gate re-open must
@@ -8296,6 +8582,11 @@ void settings_application_did_become_active(void)
     // overlay dismiss after an inactive spell).
     excport_gate_set_backgrounded(false);
     if (!settings_app_state_is_foreground()) return;
+    // Start Keep Alive again if it was released in the background. It has to
+    // be playing before the next backgrounding: iOS may refuse to start audio
+    // from the background.
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:kSettingsKeepAlive])
+        ds_keepalive_apply_enabled(YES);
     if (settings_cleanup_in_progress()) return;
     settings_apply_statbar_once_async("became active");
     settings_apply_nsbar_once_async("became active");
@@ -9328,7 +9619,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                 SettingsDarkTweaksResult result = settings_apply_dark_tweaks_from_defaults_locked(d, onlyKeys);
                 bool ok = settings_dark_tweaks_result_all_ok(result);
                 settings_mark_dark_tweak_results(d, result, onlyKeys);
-                printf("[SETTINGS] live DarkSword memory patch results appLib=%d flyIn=%d wake=%d backlight=%d dblTap=%d drag=%d categoryOK=%d\n",
+                printf("[SETTINGS] live SpringBoard tweak results appLib=%d flyIn=%d wake=%d backlight=%d dblTap=%d drag=%d categoryOK=%d\n",
                        [d boolForKey:kSettingsDSDisableAppLibrary] ? result.disableAppLibrary : -1,
                        [d boolForKey:kSettingsDSDisableIconFlyIn] ? result.disableIconFlyIn : -1,
                        [d boolForKey:kSettingsDSZeroWakeAnimation] ? result.zeroWakeAnimation : -1,
@@ -9531,6 +9822,7 @@ void settings_register_defaults(void)
         kSettingsDSDragCoefficientValue:   @0.5,
 
         kSettingsLayoutExtrasEnabled:       @NO,
+        kSettingsSBToolsWithTweaks:         @NO,
         kSettingsLayoutHomeExtraLeft:       @0,
         kSettingsLayoutHomeExtraRight:      @0,
         kSettingsLayoutHomeExtraTop:        @0,
@@ -9658,6 +9950,17 @@ void settings_register_defaults(void)
         }
         [defaults setBool:YES forKey:kSettingsA18ShapeThreeGBMigration];
         [defaults synchronize];
+    }
+    // One-time on iOS 27: SpringBoard Tools isn't adapted to it yet, so turn
+    // off a persisted "on". Turning it back on afterwards is respected.
+    static NSString * const kSettingsSBToolsOffIOS27Migration =
+        @"cyanide.sbtools.offIOS27.v1";
+    if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 &&
+        ![defaults boolForKey:kSettingsSBToolsOffIOS27Migration]) {
+        [defaults setBool:NO forKey:kSettingsSBToolsWithTweaks];
+        [defaults setBool:YES forKey:kSettingsSBToolsOffIOS27Migration];
+        [defaults synchronize];
+        printf("[SETTINGS] SpringBoard Tools turned off (not adapted to iOS 27 yet)\n");
     }
     // One-time: the single "Dock extra horizontal" padding became separate
     // left/right sliders. Seed both new keys from any persisted old value so an
@@ -9823,16 +10126,25 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
         r_perf_snapshot(&runPerf0);
         @try {
             BOOL patchSandboxExt = [d boolForKey:kSettingsRunPatchSandboxExt];
+            // Hidden validation hook for the iOS 27 Terminus backend. Passing
+            // -TerminusSelfTest YES (and -AutoRunKexploit YES) through
+            // `devicectl device process launch` acquires the primitive and
+            // verifies the kernel base without applying any tweak.
+            static BOOL g_terminusSelfTestConsumed = NO;
+            BOOL terminusSelfTest = [d boolForKey:@"TerminusSelfTest"] &&
+                                    !g_terminusSelfTestConsumed;
             BOOL runPowercuff = settings_enabled_tweak_should_run(d, kSettingsPowercuffEnabled, pendingOnly);
             // Removed after it was applied: put thermalmonitord back to "off".
-            BOOL resetPowercuff = !runPowercuff && ![d boolForKey:kSettingsPowercuffEnabled] &&
+            BOOL resetPowercuff = !runPowercuff && !ios27_unavailable_key(kSettingsPowercuffEnabled) &&
+                                  ![d boolForKey:kSettingsPowercuffEnabled] &&
                                   [d stringForKey:kSettingsPowercuffAppliedLevel].length > 0;
             // CarPlay without Siri is a manual tool: it patches the running
             // CarPlay process (it starts for each connection) only in a run
             // scoped to it (Settings button, Control Center, Shortcuts, link).
             // Full Runs and the installer queue leave it out.
             NSSet<NSString *> *carPlayOnlyKeys = pendingOnly ? settings_run_only_keys() : nil;
-            BOOL runCarPlaySiri = [carPlayOnlyKeys containsObject:kSettingsCarPlayWithoutSiriEnabled];
+            BOOL runCarPlaySiri = [carPlayOnlyKeys containsObject:kSettingsCarPlayWithoutSiriEnabled] &&
+                                  !ios27_unavailable_key(kSettingsCarPlayWithoutSiriEnabled);
             BOOL forceSpringBoardRefresh = (runPowercuff || runCarPlaySiri) &&
                                            settings_has_persistent_springboard_remote_call_user();
             BOOL springBoardPendingOnly = pendingOnly && !forceSpringBoardRefresh;
@@ -9893,7 +10205,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
 
-            BOOL hasRunWork = patchSandboxExt || runPowercuff || resetPowercuff || runCarPlaySiri || needsSpringBoard;
+            BOOL hasRunWork = patchSandboxExt || runPowercuff || resetPowercuff || runCarPlaySiri || needsSpringBoard || terminusSelfTest;
             BOOL skipKernelForVPhoneSpringBoardOnly =
                 cyanide_vphone_debug_build() &&
                 needsSpringBoard &&
@@ -9947,7 +10259,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
             if (runPowercuff) [enabledTweaks addObject:[NSString stringWithFormat:@"power(%@)", [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal"]];
-            if (runDarkTweaks) [enabledTweaks addObject:@"dark"];
+            if (runDarkTweaks) [enabledTweaks addObject:@"springboard-tweaks"];
             if (runThemer) [enabledTweaks addObject:@"themer"];
             if (runSnowBoardLite) [enabledTweaks addObject:@"snowboardlite"];
             if (runSBTools) [enabledTweaks addObject:@"springboard-tools"];
@@ -9984,13 +10296,410 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (needsKernelPrimitiveStage) {
                 settings_progress(&step, total, "Racing kernel allocator for r/w primitives");
                 if (!settings_ensure_kexploit()) {
-                    log_user("[RUN] Failed: kernel primitives were not acquired. Please try running chain again.\n");
-                    runCompletionMessage = kSettingsRunKRWFailedMessage;
+                    runCompletionMessage = terminus_backend_needs_restart()
+                        ? kSettingsRunNeedsRestartMessage : kSettingsRunKRWFailedMessage;
+                    log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                     return;
                 }
                 log_user("[OK] Kernel r/w armed — injection staged.\n");
             } else if (skipKernelForVPhoneSpringBoardOnly) {
                 log_user("[VPHONE] SpringBoard-only run — using the vphone bridge without app-side kernel primitives.\n");
+            }
+
+            if (terminusSelfTest) {
+                g_terminusSelfTestConsumed = YES;
+                uint64_t magic = kread64(g_kernel_base);
+                BOOL passed = (magic == 0x100000cfeedfacfULL);
+                log_user("[TERMINUS] self-test: base=%#llx magic=%#llx %s\n",
+                         g_kernel_base, magic, passed ? "PASS" : "FAIL");
+                if (passed && [d boolForKey:@"TerminusPidHashSelfTest"]) {
+                    // proc_find uses the hash descriptor at 0xfffffff00ada7058
+                    // (not the separate struct-pid table at +0x68), and the
+                    // bucket link is proc+0xa0: pid at link-0x40, proc at
+                    // link-0xa0. Verify that and the kernproc tail anchor.
+                    uint64_t descAddr = 0xfffffff00ada7058ULL + g_kernel_slide;
+                    uint64_t desc = kread64(descAddr);
+                    unsigned shift = (unsigned)((desc >> 48) & 0x3f);
+                    uint64_t mask = (shift >= 32 && shift <= 63) ?
+                                    (UINT64_MAX >> shift) : 0;
+                    uint64_t table = desc | 0x00ff000000000000ULL;
+                    uint32_t pid = 37;
+                    uint32_t h = pid;
+                    h ^= h >> 16;
+                    h *= 0x7feb352dU;
+                    h ^= h >> 15;
+                    h *= 0x846ca68bU;
+                    h ^= h >> 16;
+                    uint64_t link = (mask >= 7) ?
+                        kread_ptr(table + (uint64_t)(h & (uint32_t)mask) * 8) : 0;
+                    log_user("[TERMINUS] PIDHASH desc=%#llx shift=%u mask=%#llx "
+                             "table=%#llx pid=%u bucket=%#llx\n",
+                             desc, shift, mask, table, pid, link);
+                    uint64_t foundProc = 0;
+                    for (int i = 0; i < 24 && link; i++) {
+                        uint64_t proc = link - 0xa0;
+                        uint32_t foundPid = kread32(proc + off_proc_p_pid);
+                        char name[33] = {0};
+                        if (proc) kreadbuf(proc + off_proc_p_name, name, 32);
+                        log_user("[TERMINUS] PIDHASH link[%d]=%#llx proc=%#llx pid=%u name=%s\n",
+                                 i, link, proc, foundPid, name);
+                        if (foundPid == pid && strcmp(name, "SpringBoard") == 0) {
+                            foundProc = proc;
+                            break;
+                        }
+                        link = kread_ptr(link);
+                    }
+
+                    uint64_t kernprocGlobal = 0xfffffff007c82d90ULL + g_kernel_slide;
+                    uint64_t kernproc = kread_ptr(kernprocGlobal);
+                    uint64_t tail = kernproc ?
+                        kread_ptr(kernproc + off_proc_p_list_le_prev) : 0;
+                    log_user("[TERMINUS] KERNPROC global=%#llx kernproc=%#llx tail=%#llx\n",
+                             kernprocGlobal, kernproc, tail);
+                    uint64_t tailProc = 0;
+                    for (int i = 0; i < 64 && tail; i++) {
+                        uint32_t tailPid = kread32(tail + off_proc_p_pid);
+                        char name[33] = {0};
+                        kreadbuf(tail + off_proc_p_name, name, 32);
+                        log_user("[TERMINUS] KERNPROC tail[%d]=%#llx pid=%u name=%s\n",
+                                 i, tail, tailPid, name);
+                        if (strcmp(name, "SpringBoard") == 0) {
+                            tailProc = tail;
+                            break;
+                        }
+                        uint64_t prev = kread_ptr(tail + off_proc_p_list_le_prev);
+                        if (prev < 0xfffffe0000000000ULL || prev == tail) break;
+                        tail = prev;
+                    }
+                    log_user("[TERMINUS] LOOKUP pidhash=%#llx tail=%#llx match=%d\n",
+                             foundProc, tailProc,
+                             foundProc != 0 && foundProc == tailProc);
+                    passed = passed && foundProc != 0 && foundProc == tailProc;
+                }
+                if (passed && [d boolForKey:@"TerminusVMDump"]) {
+                    // Safe diagnostic: only read the two vm_map objects and the
+                    // task->map fields. Never dereference a header link here.
+                    // The previous RemoteCall run dereferenced 0xffffff8000000000
+                    // because the iOS 27 vm_map header/entry layout is newer than
+                    // offsets.m (map+0x18 holds 0x8000000000, not an entry pointer).
+                    struct { const char *label; uint64_t proc; } maps[2] = {
+                        { "SB",   proc_find_by_name("SpringBoard") },
+                        { "KMAP", proc_find(0) },
+                    };
+                    for (int m = 0; m < 2; m++) {
+                        uint64_t proc = maps[m].proc;
+                        uint64_t task = proc ? proc_task(proc) : 0;
+                        uint64_t raw = (task && (task >> 40) == 0xffffffULL) ?
+                            kread64(task + off_task_map) : 0;
+                        uint64_t map = (task && (task >> 40) == 0xffffffULL) ?
+                            kutils_decode_kernel_ptr(raw) : 0;
+                        log_user("[TERMINUS] VMDump %s proc=%#llx task=%#llx rawTaskMap=%#llx decoded=%#llx\n",
+                                 maps[m].label, proc, task, raw, map);
+                        if (!map || (map >> 40) != 0xffffffULL) continue;
+                        for (int i = 0; i < 0x80; i += 8) {
+                            uint64_t v = kread64(map + (uint64_t)i);
+                            log_user("[TERMINUS] VMDump %s+%#03x = %#018llx\n",
+                                     maps[m].label, i, v);
+                        }
+                        // The map header is at +0: +0/+8 are the two link
+                        // pointers, +0x10/+0x18 min/max. Dump both link
+                        // targets. They are live vm_map_entry objects in the
+                        // kernel heap; is_kaddr_valid keeps a bogus value
+                        // (e.g. the old min/max confusion) from being read.
+                        uint64_t cands[2] = { kread64(map), kread64(map + 8) };
+                        for (int j = 0; j < 2; j++) {
+                            uint64_t cand = cands[j];
+                            if (!cand || cand == map || !is_kaddr_valid(cand)) continue;
+                            log_user("[TERMINUS] VMDump %s entry%d=%#llx\n",
+                                     maps[m].label, j, cand);
+                            for (int i = 0; i < 0x40; i += 8) {
+                                uint64_t v = kread64(cand + (uint64_t)i);
+                                log_user("[TERMINUS] VMDump %s entry%d+%#02x = %#018llx\n",
+                                         maps[m].label, j, i, v);
+                            }
+                        }
+                        // Follow the singly-linked list. The live first entry
+                        // has its next pointer at +0x08; the last entry's next
+                        // is NULL, while the header +0/+8 cache first/last.
+                        uint64_t walk = kread64(map);
+                        uint64_t objectDumped = 0;
+                        for (int n = 0; n < 12 && walk && walk != map &&
+                             is_kaddr_valid(walk); n++) {
+                            uint64_t next  = kread64(walk + 0x08);
+                            uint64_t start = kread64(walk + 0x10);
+                            uint64_t end   = kread64(walk + 0x18);
+                            uint64_t obj   = kread64(walk + 0x28);
+                            uint64_t offw  = kread64(walk + 0x30);
+                            uint64_t flg   = kread64(walk + 0x38);
+                            log_user("[TERMINUS] VMWalk %s[%d] entry=%#llx start=%#llx end=%#llx next=%#llx obj=%#llx off=%#llx flg=%#llx\n",
+                                     maps[m].label, n, walk, start, end, next, obj, offw, flg);
+                            if (!objectDumped && (obj & 3) == 0 && (obj & ~3ULL) &&
+                                is_kaddr_valid(obj & ~3ULL)) {
+                                uint64_t op = obj & ~3ULL;
+                                objectDumped = 1;
+                                log_user("[TERMINUS] VMObject %s entry=%#llx obj=%#llx\n",
+                                         maps[m].label, walk, op);
+                                for (int i = 0; i < 0x80; i += 8) {
+                                    uint64_t v = kread64(op + (uint64_t)i);
+                                    log_user("[TERMINUS] VMObject %s+%#03x = %#018llx\n",
+                                             maps[m].label, i, v);
+                                }
+                            }
+                            if (!next || next == walk || !is_kaddr_valid(next)) break;
+                            walk = next;
+                        }
+                    }
+                    // Named-entry / vm_map_copy layout probe. Creates a local
+                    // memory entry and reads the resulting kernel objects; it
+                    // never writes a kernel object or dereferences a guess.
+                    {
+                        mach_vm_address_t localProbe = 0;
+                        kern_return_t kr = mach_vm_allocate(mach_task_self_, &localProbe,
+                                                            PAGE_SIZE, VM_FLAGS_ANYWHERE);
+                        if (kr != KERN_SUCCESS) {
+                            log_user("[TERMINUS] VMNamed allocate failed kr=%d\n", kr);
+                        } else {
+                            mach_port_t memObj = MACH_PORT_NULL;
+                            memory_object_size_t probeSize = PAGE_SIZE;
+                            kr = mach_make_memory_entry_64(mach_task_self_, &probeSize,
+                                (memory_object_offset_t)localProbe,
+                                VM_PROT_READ | VM_PROT_WRITE, &memObj, MACH_PORT_NULL);
+                            if (kr != KERN_SUCCESS) {
+                                log_user("[TERMINUS] VMNamed make_entry failed kr=%d\n", kr);
+                            } else {
+                                uint64_t namedEntry = task_get_ipc_port_kobject(task_self(), memObj);
+                                log_user("[TERMINUS] VMNamed entry=%#llx\n", namedEntry);
+                                if (namedEntry && (namedEntry >> 40) == 0xffffffULL) {
+                                    for (int i = 0; i < 0x40; i += 8) {
+                                        uint64_t v = kread64(namedEntry + (uint64_t)i);
+                                        log_user("[TERMINUS] VMNamed+%#02x = %#018llx\n", i, v);
+                                    }
+                                    uint64_t rawBacking = kread64(namedEntry + 0x10);
+                                    uint64_t backing = kutils_decode_kernel_ptr(rawBacking);
+                                    if (!is_kheap_candidate(backing) &&
+                                        is_kheap_candidate(rawBacking)) backing = rawBacking;
+                                    log_user("[TERMINUS] VMNamed rawBacking=%#llx backing=%#llx\n",
+                                             rawBacking, backing);
+                                    if (is_kheap_candidate(backing)) {
+                                        for (int i = 0; i < 0x60; i += 8) {
+                                            uint64_t v = kread64(backing + (uint64_t)i);
+                                            log_user("[TERMINUS] VMCopy+%#02x = %#018llx\n", i, v);
+                                        }
+                                        // The live vm_map_copy begins with the
+                                        // vm_map_header: +0x00 first entry,
+                                        // +0x08 last entry. The old
+                                        // off_vm_named_entry_size=0x20 is actually
+                                        // the named entry's size field, not a
+                                        // copy-entry pointer.
+                                        uint64_t cands[2] = {
+                                            kread64(backing + 0x00),
+                                            kread64(backing + 0x08),
+                                        };
+                                        for (int j = 0; j < 2; j++) {
+                                            if (!is_kheap_candidate(cands[j])) continue;
+                                            log_user("[TERMINUS] VMCopy entry%d=%#llx\n", j, cands[j]);
+                                            for (int i = 0; i < 0x40; i += 8) {
+                                                uint64_t v = kread64(cands[j] + (uint64_t)i);
+                                                log_user("[TERMINUS] VMCopy entry%d+%#02x = %#018llx\n",
+                                                         j, i, v);
+                                            }
+                                            if (j == 0) {
+                                                uint64_t objWord = kread64(cands[j] + 0x28);
+                                                uint64_t obj = objWord & ~3ULL;
+                                                if ((objWord & 3) == 0 && is_kheap_candidate(obj)) {
+                                                    log_user("[TERMINUS] VMCopy object=%#llx\n", obj);
+                                                    for (int i = 0; i < 0x40; i += 8) {
+                                                        uint64_t v = kread64(obj + (uint64_t)i);
+                                                        log_user("[TERMINUS] VMCopy object+%#02x = %#018llx\n", i, v);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                mach_port_deallocate(mach_task_self_, memObj);
+                            }
+                            mach_vm_deallocate(mach_task_self_, localProbe, PAGE_SIZE);
+                        }
+                    }
+                    runSucceeded = passed;
+                    runCompletionMessage = @"Terminus VM dump complete.";
+                    return;
+                }
+                if (passed && [d boolForKey:@"TerminusOffsetProbe"]) {
+                    // Read-only on-device offset reporter. Builds a device /
+                    // profile / kernel-R/W / RemoteCall-offset report, echoes
+                    // it to the user log (copyable), and saves a shareable
+                    // copy under Documents for attaching to a Terminus PR.
+                    log_user("[TERMINUS] Offset probe: starting\n");
+                    NSString *savedPath = nil;
+                    NSString *report = TerminusProberRunAndSave(YES, &savedPath);
+                    for (NSString *reportLine in
+                         [report componentsSeparatedByString:@"\n"]) {
+                        log_user("%s\n", reportLine.UTF8String ?: "");
+                    }
+                    if (savedPath.length) {
+                        log_user("[TERMINUS] Offset probe report saved: %s\n",
+                                 savedPath.UTF8String);
+                    }
+                    runSucceeded = YES;
+                    runCompletionMessage = savedPath.length ?
+                        [NSString stringWithFormat:
+                            @"Terminus offset report saved to %@", savedPath] :
+                        @"Terminus offset report generated (see log).";
+                    return;
+                }
+                if (passed && [d boolForKey:@"TerminusDuoObjCTest"]) {
+                    if (TerminusDuoRemoteCallSupported()) {
+                        log_user("[TERMINUS] Duo r_* layer test: starting\n");
+                        NSString *objcError = nil;
+                        BOOL objcStart = TerminusDuoGeneralSessionStart(&objcError);
+                        BOOL objcPassed = NO;
+                        if (objcStart) {
+                            uint64_t cls = r_class("SBIconController");
+                            uint64_t ctrl = cls ? r_msg2(cls, "sharedInstance",
+                                                         0, 0, 0, 0) : 0;
+                            uint64_t mgr = ctrl ? r_msg2(ctrl, "iconManager",
+                                                         0, 0, 0, 0) : 0;
+                            uint64_t mgrMain = ctrl ? r_msg2_main(ctrl, "iconManager",
+                                                                   0, 0, 0, 0) : 0;
+                            objcPassed = (cls && ctrl && mgr && mgrMain);
+                            if (!objcPassed) {
+                                objcError = [NSString stringWithFormat:
+                                    @"r_* target resolution failed class=%#llx ctrl=%#llx mgr=%#llx main=%#llx",
+                                    cls, ctrl, mgr, mgrMain];
+                            }
+                            TerminusDuoGeneralSessionStop();
+                        }
+                        if (objcPassed) {
+                            log_user("[TERMINUS] Duo r_* layer test PASS\n");
+                        } else {
+                            log_user("[TERMINUS] Duo r_* layer test FAIL: %s\n",
+                                     objcError.UTF8String ?: "unknown");
+                        }
+                        runSucceeded = passed && objcPassed;
+                        runCompletionMessage = objcPassed ?
+                            @"Terminus Duo r_* layer test complete." :
+                            @"Terminus Duo r_* layer test failed.";
+                        return;
+                    }
+                    log_user("[TERMINUS] Duo r_* layer test requires Duo support\n");
+                    runSucceeded = NO;
+                    runCompletionMessage = @"Duo r_* layer test requires Duo support.";
+                    return;
+                }
+                if (passed && [d boolForKey:@"TerminusDuoGeneralSelfTest"]) {
+                    if (TerminusDuoRemoteCallSupported()) {
+                        log_user("[TERMINUS] Duo general session self-test: starting\n");
+                        NSString *generalError = nil;
+                        BOOL generalPassed = TerminusDuoGeneralSelfTest(&generalError);
+                        if (generalPassed) {
+                            log_user("[TERMINUS] Duo general session self-test PASS\n");
+                        } else {
+                            log_user("[TERMINUS] Duo general session self-test FAIL: %s\n",
+                                     generalError.UTF8String ?: "unknown");
+                        }
+                        runSucceeded = passed && generalPassed;
+                        runCompletionMessage = generalPassed ?
+                            @"Terminus Duo general session self-test complete." :
+                            @"Terminus Duo general session self-test failed.";
+                        return;
+                    }
+                    log_user("[TERMINUS] Duo general self-test requires Duo support\n");
+                    runSucceeded = NO;
+                    runCompletionMessage = @"Duo general self-test requires Duo support.";
+                    return;
+                }
+                if (passed && [d boolForKey:@"TerminusMemoryProbe"]) {
+                    if (TerminusDuoRemoteCallSupported()) {
+                        log_user("[TERMINUS] Duo memory probe: starting\n");
+                        NSString *memoryError = nil;
+                        BOOL memoryPassed = TerminusDuoMemoryProbe(&memoryError);
+                        if (memoryPassed) {
+                            log_user("[TERMINUS] Duo memory probe PASS\n");
+                        } else {
+                            log_user("[TERMINUS] Duo memory probe FAIL: %s\n",
+                                     memoryError.UTF8String ?: "unknown");
+                        }
+                        runSucceeded = passed && memoryPassed;
+                        runCompletionMessage = memoryPassed ?
+                            @"Terminus Duo memory probe complete." :
+                            @"Terminus Duo memory probe failed.";
+                        return;
+                    }
+                    log_user("[TERMINUS] Memory probe requires Duo support\n");
+                    runSucceeded = NO;
+                    runCompletionMessage = @"Memory probe requires Duo support.";
+                    return;
+                }
+                if (passed && [d boolForKey:@"TerminusFiveIconDemo"]) {
+                    if (TerminusDuoRemoteCallSupported()) {
+                        log_user("[TERMINUS] Duo five-icon RemoteCall demo: starting\n");
+                        NSString *fiveIconError = nil;
+                        BOOL fiveIconPassed = TerminusDuoFiveIconDemo(&fiveIconError);
+                        if (fiveIconPassed) {
+                            log_user("[TERMINUS] Duo five-icon RemoteCall demo PASS\n");
+                        } else {
+                            log_user("[TERMINUS] Duo five-icon RemoteCall demo FAIL: %s\n",
+                                     fiveIconError.UTF8String ?: "unknown");
+                        }
+                        runSucceeded = passed && fiveIconPassed;
+                        runCompletionMessage = fiveIconPassed ?
+                            @"Terminus Duo five-icon RemoteCall demo complete." :
+                            @"Terminus Duo five-icon RemoteCall demo failed.";
+                        return;
+                    }
+                    log_user("[TERMINUS] Five-icon RemoteCall demo requires Duo support\n");
+                    runSucceeded = NO;
+                    runCompletionMessage = @"Five-icon RemoteCall demo requires Duo support.";
+                    return;
+                }
+                if (passed && [d boolForKey:@"TerminusRemoteCallSelfTest"]) {
+                    if (TerminusDuoRemoteCallSupported()) {
+                        log_user("[TERMINUS] Duo RemoteCall self-test: starting\n");
+                        pid_t remotePid = 0;
+                        NSString *duoError = nil;
+                        BOOL duoPassed = TerminusDuoRemoteCallSelfTest(&remotePid, &duoError);
+                        if (duoPassed) {
+                            log_user("[TERMINUS] Duo RemoteCall self-test PASS getpid=%d\n", (int)remotePid);
+                        } else {
+                            log_user("[TERMINUS] Duo RemoteCall self-test FAIL: %s\n",
+                                     duoError.UTF8String ?: "unknown");
+                        }
+                        runSucceeded = passed && duoPassed;
+                        runCompletionMessage = duoPassed ?
+                            @"Terminus Duo RemoteCall self-test complete." :
+                            @"Terminus Duo RemoteCall self-test failed.";
+                        return;
+                    }
+                    remote_call_set_verbose(true);
+                    log_user("[TERMINUS] RemoteCall self-test: resolving SpringBoard proc\n");
+                    uint64_t sbProc = proc_find_by_name("SpringBoard");
+                    uint32_t sbPid = sbProc ? kread32(sbProc + off_proc_p_pid) : 0;
+                    log_user("[TERMINUS] RemoteCall self-test: SpringBoard proc=%#llx pid=%u\n",
+                             sbProc, sbPid);
+                    // Terminus H12 writes are ANE model loads: arming one
+                    // candidate already costs tens of seconds. Use one
+                    // candidate for this self-test so the first-trap path can
+                    // complete inside the Terminus watchdog.
+                    remote_call_set_next_init_target_threads("SpringBoard", 1);
+                    int rc = init_remote_call("SpringBoard", false);
+                    uint64_t remotePid = 0;
+                    if (rc == 0) {
+                        remotePid = do_remote_call_stable(5, "getpid",
+                                                          0,0,0,0,0,0,0,0);
+                        destroy_remote_call();
+                    }
+                    remote_call_set_verbose(false);
+                    BOOL rcPassed = (rc == 0 && remotePid == sbPid && sbPid != 0);
+                    log_user("[TERMINUS] RemoteCall self-test: init=%d getpid=%#llx expected=%u %s\n",
+                             rc, remotePid, sbPid, rcPassed ? "PASS" : "FAIL");
+                    passed = passed && rcPassed;
+                }
+                runSucceeded = passed;
+                runCompletionMessage = passed ?
+                    @"Terminus self-test passed." : @"Terminus self-test failed.";
+                return;
             }
 
             if (patchSandboxExt) {
@@ -10064,13 +10773,22 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     usleep(2000000);   // 2s settle
                 }
                 @synchronized (settings_rc_lock()) {
+                    NSString *sessionLost = nil;
                     settings_progress(&step, total, "Opening SpringBoard injection channel");
                     if (!settings_ensure_springboard_remote_call_locked()) {
-                        log_user("[RUN] Failed: could not open the SpringBoard control session. Please try installing tweaks again.\n");
-                        runCompletionMessage = @"Failed: could not open the SpringBoard control session. Please try installing tweaks again.";
+                        runCompletionMessage = terminus_backend_needs_restart()
+                            ? kSettingsRunNeedsRestartMessage
+                            : @"Failed: could not open the SpringBoard control session. Please try installing tweaks again.";
+                        log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                         return;
                     }
                     log_user("[OK] SpringBoard channel open.\n");
+
+                    // Before anything is reinstalled: what the last run left.
+                    BOOL lockWasApplied = [d boolForKey:kSettingsDSDoubleTapToLock] &&
+                                          settings_tweak_is_applied(kSettingsDSDoubleTapToLock);
+                    if (lockWasApplied)
+                        darksword_tweak_double_tap_check_in_session("before this run");
 
                     if (cleanupDisabledSpringBoardTweaks) {
                         settings_progress(&step, total, "Stopping disabled SpringBoard tweaks");
@@ -10078,20 +10796,24 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     }
 
                     if (undoDarkTweaks) {
-                        settings_progress(&step, total, "Turning off DarkSword tweaks");
+                        settings_progress(&step, total, "Turning off SpringBoard Tweaks");
                         if (!settings_undo_disabled_dark_tweaks_locked(d, scopedKeys)) {
-                            [runWarnings addObject:@"turning off DarkSword tweaks"];
+                            [runWarnings addObject:@"turning off SpringBoard Tweaks"];
                         }
                     }
 
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runDarkTweaks) {
-                        settings_progress(&step, total, "Applying DarkSword tweaks");
+                        settings_progress(&step, total, "Applying SpringBoard Tweaks");
                         NSSet<NSString *> *darkOnlyKeys = springBoardPendingOnly ? settings_run_only_keys() : nil;
                         SettingsDarkTweaksResult result = settings_apply_dark_tweaks_from_defaults_locked(d, darkOnlyKeys);
                         bool ok = settings_dark_tweaks_result_all_ok(result);
                         settings_mark_dark_tweak_results(d, result, darkOnlyKeys);
-                        printf("[SETTINGS] DarkSword memory patch results appLib=%d flyIn=%d wake=%d backlight=%d dblTap=%d drag=%d categoryOK=%d\n",
+                        printf("[SETTINGS] SpringBoard tweak results appLib=%d flyIn=%d wake=%d backlight=%d dblTap=%d drag=%d categoryOK=%d\n",
                                [d boolForKey:kSettingsDSDisableAppLibrary] ? result.disableAppLibrary : -1,
                                [d boolForKey:kSettingsDSDisableIconFlyIn] ? result.disableIconFlyIn : -1,
                                [d boolForKey:kSettingsDSZeroWakeAnimation] ? result.zeroWakeAnimation : -1,
@@ -10099,12 +10821,16 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                [d boolForKey:kSettingsDSDoubleTapToLock] ? result.doubleTapToLock : -1,
                                [d boolForKey:kSettingsDSDragCoefficientEnabled] ? result.dragCoefficient : -1,
                                ok);
-                        log_user("%s DarkSword tweaks %s. Continuing with remaining changes…\n",
+                        log_user("%s SpringBoard Tweaks %s. Continuing with remaining changes…\n",
                                  ok ? "[OK]" : "[WARN]",
                                  ok ? "applied" : "may need a refresh");
-                        if (!ok) [runWarnings addObject:@"DarkSword tweaks"];
+                        if (!ok) [runWarnings addObject:@"SpringBoard Tweaks"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runThemer) {
                         settings_progress(&step, total, "Applying Icon Theme Engine");
                         bool ok = settings_apply_themer_from_defaults_locked(d);
@@ -10119,6 +10845,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         }
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runSnowBoardLite) {
                         settings_progress(&step, total, "Applying SnowBoard Lite theme");
                         bool ok = settings_apply_snowboardlite_from_defaults_locked(d);
@@ -10135,6 +10865,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         }
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runSBTools) {
                         settings_progress(&step, total, "Applying SpringBoard Tools");
                         NSString *why = nil;
@@ -10145,6 +10879,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"SpringBoard Tools"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runGravityLite) {
                         settings_progress(&step, total, "Starting Gravity Lite icon physics");
                         log_user("[GRAVITY] Preparing icon physics state...\n");
@@ -10170,9 +10908,20 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     } else if (!gravityLiteEnabled) {
                         __sync_lock_test_and_set(&g_gravitylite_background_armed, 0);
                         settings_stop_gravity_motion();
-                        gravitylite_stop_in_session();
+                        // Only remote-stop Gravity when it was actually applied.
+                        // On A13 the post-tweak Duo session can wedge on this
+                        // SBIconController query even when Gravity was never
+                        // enabled; the run then never reaches session teardown.
+                        if (settings_tweak_is_applied(kSettingsGravityLiteEnabled)) {
+                            gravitylite_stop_in_session();
+                            settings_mark_tweak_applied(kSettingsGravityLiteEnabled, NO);
+                        }
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runStatBar) {
                         settings_progress(&step, total, "Starting StatBar overlay and live feed");
                         bool ok = statbar_apply_in_session([d boolForKey:kSettingsStatBarCelsius],
@@ -10188,6 +10937,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"StatBar"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runNSBar) {
                         settings_progress(&step, total, "Starting NSBar network speed overlay");
                         bool ok = nsbar_apply_in_session((NSBarPosition)[d integerForKey:kSettingsNSBarPosition]);
@@ -10200,6 +10953,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"NSBar"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runNiceBarLite) {
                         settings_progress(&step, total, "Starting NiceBar Lite labels");
                         settings_nicebar_refresh_weather_if_needed(!settings_nicebar_has_resolved_weather(d), nil);
@@ -10214,6 +10971,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     }
 
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runLiveWP) {
                         settings_progress(&step, total, "Starting LiveWP video wallpaper");
                         bool ok = livewp_apply_in_session();
@@ -10226,6 +10987,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"LiveWP"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runQuickLoader) {
                         settings_progress(&step, total, "Applying QuickLoader...");
                         bool ok = quickloader_apply_in_session();
@@ -10233,6 +10998,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"QuickLoader"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runRepoTweaks) {
                         settings_progress(&step, total, "Applying RepoTweaks...");
                         bool ok = repotweaks_apply_in_session();
@@ -10241,6 +11010,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     }
 
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runAxonLite) {
                         settings_progress(&step, total, "Starting Axon Lite notification hub");
                         bool ok = false;
@@ -10264,6 +11037,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     }
 
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runAppSwitcherGrid) {
                         settings_progress(&step, total, "Enabling App Switcher Grid");
                         bool ok = appswitchergrid_apply_in_session();
@@ -10278,6 +11055,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         appswitchergrid_stop_in_session();
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runFloatingDock) {
                         settings_progress(&step, total, "Creating iPad Dock");
                         bool ok = floatingdock_apply_in_session();
@@ -10292,6 +11073,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         floatingdock_stop_in_session();
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runLockedPreviews) {
                         settings_progress(&step, total, "Restoring locked app previews");
                         bool ok = lockedpreviews_apply_in_session();
@@ -10305,6 +11090,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         settings_mark_tweak_applied(kSettingsLockedPreviewsEnabled, NO);
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runAutoClose) {
                         settings_progress(&step, total, "Setting up switcher card auto-close");
                         bool ok = autoclose_apply_in_session(settings_autoclose_bundles(d));
@@ -10314,6 +11103,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"Auto-Close Switcher Cards"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runFastLockXLite) {
                         settings_progress(&step, total, "Enabling FastLockX Lite Always On");
                         FastLockXLiteConfig config = settings_fastlockx_lite_config_from_defaults(d, YES, YES);
@@ -10342,6 +11135,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"FastLockX Lite"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runStageStrip) {
                         settings_progress(&step, total, "Installing Dynamic Stage Lite");
                         BOOL skipStageDeferredLibrary = settings_fastlockx_lite_install_allowed() &&
@@ -10360,12 +11157,20 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                  ok ? "[OK]" : "[WARN]",
                                  ok ? "overlay active" : "did not install cleanly");
                         if (!ok) [runWarnings addObject:@"Dynamic Stage Lite"];
-                    } else if (!stageStripEnabled) {
+                    } else if (!stageStripEnabled &&
+                               settings_tweak_is_applied(kSettingsStageStripEnabled)) {
                         // Uninstall path: tear down the overlay if one survived
-                        // from a prior Run. No-op when the strip was never up.
+                        // from a prior Run. Do not touch the target session when
+                        // the strip was never applied — on A13 those post-tweak
+                        // remote calls can wedge and stall installer completion.
                         stagestrip_stop_in_session();
+                        settings_mark_tweak_applied(kSettingsStageStripEnabled, NO);
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     // Apply the icon grid, Dock contents, and page
                     // redistribution last. Several SpringBoard tweaks above
                     // invalidate or rebuild icon-list models, which would
@@ -10384,6 +11189,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"Home screen layout"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     // Layout Extras derives spacing and icon frames from the
                     // final grid and Dock contents, so it must run after
                     // SBCustomizer has finished moving icons.
@@ -10409,6 +11218,9 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                  (unsigned long long)(r_perf_round_trips() - layoutTrips));
                         settings_mark_tweak_applied(kSettingsLayoutExtrasEnabled, ok);
                         printf("[SETTINGS] Layout extras result=%d\n", ok);
+                        // iOS 26+ rebuilds the icon views, which drops themed images.
+                        if (settings_current_ios_major() >= 26)
+                            settings_schedule_themer_repair_burst("home layout rebuilt");
                         log_user("%s Home Layout Extras %s.\n",
                                  ok ? "[OK]" : "[WARN]",
                                  ok ? "applied to final layout" : "did not apply cleanly");
@@ -10429,6 +11241,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"Home Layout Extras restore"];
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     // SBCustomizer and Layout Extras change the Dock's icons after
                     // the iPad Dock was built; it keeps its old slots until resized
                     // (issue #12: a 5th icon squeezed in at the left edge).
@@ -10465,6 +11281,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         settings_mark_tweak_applied(kSettingsSBCHideLabels, NO);
                     }
 
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     // Dock labels run after the home-label step for the same
                     // reason it runs last: the dock's icon views are rebuilt by
                     // the resize and the auto-dock move, so this is the first
@@ -10500,6 +11320,24 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                             sbcustomizer_restore_home_labels();
                         }
                         settings_mark_tweak_applied(kSettingsSBCDockLabels, wantDockLabels);
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    // After the layout steps, which rebuild the pages' icons.
+                    if ([d boolForKey:kSettingsDSDoubleTapToLock] &&
+                        settings_tweak_is_applied(kSettingsDSDoubleTapToLock)) {
+                        if (!darksword_tweak_double_tap_refit_in_session()) {
+                            log_user("[WARN] Double-Tap to Lock may not work on every Home Screen page.\n");
+                            [runWarnings addObject:@"Double-Tap to Lock on every page"];
+                        }
+                        darksword_tweak_double_tap_check_in_session("after this run");
+                    }
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
                     }
                 }
 
@@ -12894,6 +13732,12 @@ static void pm_teardown_fastkill_session_for_terminate(const char *reason)
 // (init failure).
 static int pm_launchd_session_ensure_locked(const char *what)
 {
+    if (!terminus_backend_launchd_remote_call_supported()) {
+        printf("[PROCMGR] fastkill: %s refused — launchd RemoteCall is disabled "
+               "on this A13 target (arming launchd wedges a launchd thread and "
+               "panics the device); use the Duo SpringBoard path\n", what);
+        return -7;
+    }
     // Never warm while a previous session's teardown is still running outside
     // the lock (see gPMTeardownInFlight). Waiting here, under pm_kill_lock, is
     // deadlock-free: the teardown took the session and released the lock
@@ -13033,6 +13877,9 @@ static BOOL g_pm_root_session_suspect = NO;
 
 // Runs `block` with the warm launchd session held, reusing the kill path's
 // lock, guard, settle-window wait and idle-disarm scheduling. Off-main only.
+// The file calls below only: other launchd sessions check their own support.
+static NSString * const kPMRootUnavailable = @"Root access isn't available on iOS 27 yet.";
+
 static BOOL pm_with_launchd_session(const char *what, NSString **errorOut,
                                     void (^block)(RemoteCallSession *session))
 {
@@ -13127,6 +13974,145 @@ static uint64_t pm_root_call(RemoteCallSession *s, int timeoutMS, const char *fn
     return r;
 }
 
+// ---- Terminus persistence helper installer -------------------------------
+//
+// Uses the already-warm launchd root session (Force Quit / File Browser) to
+// write a LaunchDaemon plist and load it. The helper is this app's own binary
+// in --terminus-helper mode, so it carries the app's signing/entitlements and
+// can open the private ANE transport. It is passed this process's PID and
+// waits for the app to exit before bringing up its own Terminus chain, so the
+// old and new bulk sessions never overlap in one boot.
+bool terminus_backend_install_helper_with_handoff(bool handoff)
+{
+    if (terminus_backend_is_helper_process() ||
+        terminus_backend_is_helper_client()) {
+        return true;
+    }
+    if (terminus_backend_helper_waiting_for_self()) return true;
+    if (!terminus_backend_target_supported()) return false;
+    if (!terminus_backend_launchd_remote_call_supported()) {
+        printf("[TERMINUS] persistent helper disabled on this A13 target — "
+               "the legacy launchd RemoteCall path wedges launchd threads; "
+               "using the local Duo SpringBoard target session instead\n");
+        return false;
+    }
+    if (!kexploit_krw_ready()) return false;
+
+    NSString *executable = NSBundle.mainBundle.executablePath;
+    NSString *home = NSHomeDirectory();
+    NSString *socketPath = [NSString stringWithUTF8String:
+        terminus_backend_helper_socket_path()];
+    if (!executable.length || !home.length || !socketPath.length) return false;
+
+    NSString *label = @"com.zeroxjf.ios-cyanide1.terminus-helper";
+    NSString *plistPath = [NSString stringWithFormat:
+        @"/Library/LaunchDaemons/%@.plist", label];
+    NSString *logPath = [home stringByAppendingPathComponent:
+        @"Library/Caches/terminus-helper.log"];
+    NSString *handoffArg = handoff ? @"<string>--handoff</string>" : @"";
+    NSString *plist = [NSString stringWithFormat:
+        @"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+         "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+         "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+         "<plist version=\"1.0\"><dict>\n"
+         "<key>Label</key><string>%@</string>\n"
+         "<key>ProgramArguments</key><array>\n"
+         "<string>%@</string><string>--terminus-helper</string>"
+         "<string>%@</string><string>%d</string>%@\n"
+         "</array>\n"
+         "<key>RunAtLoad</key><true/>\n"
+         "<key>KeepAlive</key><true/>\n"
+         "<key>WorkingDirectory</key><string>%@</string>\n"
+         "<key>EnvironmentVariables</key><dict><key>HOME</key>"
+         "<string>%@</string></dict>\n"
+         "<key>StandardOutPath</key><string>%@</string>\n"
+         "<key>StandardErrorPath</key><string>%@</string>\n"
+         "</dict></plist>\n",
+         label, executable, socketPath, (int)getpid(), handoffArg,
+         home, home, logPath, logPath];
+    const char *plistCString = plist.UTF8String;
+    const char *plistPathCString = plistPath.UTF8String;
+    if (!plistCString || !plistPathCString) return false;
+    size_t plistLength = strlen(plistCString);
+    size_t pathLength = strlen(plistPathCString);
+
+    __block BOOL installed = NO;
+    NSString *error = nil;
+    (void)pm_with_launchd_session("install Terminus helper", &error,
+        ^(RemoteCallSession *session) {
+            BOOL ok = NO;
+            uint64_t content = pm_root_call(session, 2000, "malloc",
+                                            plistLength + 1, 0, 0, &ok);
+            if (!ok || !content) return;
+            if (![session remoteWriteString:content value:plistCString]) {
+                pm_root_call(session, 1000, "free", content, 0, 0, &ok);
+                return;
+            }
+            uint64_t path = pm_root_call(session, 2000, "malloc",
+                                         pathLength + 1, 0, 0, &ok);
+            if (!ok || !path) {
+                pm_root_call(session, 1000, "free", content, 0, 0, &ok);
+                return;
+            }
+            if (![session remoteWriteString:path value:plistPathCString]) {
+                pm_root_call(session, 1000, "free", path, 0, 0, &ok);
+                pm_root_call(session, 1000, "free", content, 0, 0, &ok);
+                return;
+            }
+            int fd = (int)pm_root_call(session, 2000, "open", path,
+                                       O_WRONLY | O_CREAT | O_TRUNC, 0644, &ok);
+            if (ok && fd >= 0) {
+                uint64_t wrote = pm_root_call(session, 3000, "write", fd,
+                                              content, plistLength, &ok);
+                pm_root_call(session, 1000, "close", fd, 0, 0, &ok);
+                if (ok && wrote == plistLength) {
+                    NSString *command = [NSString stringWithFormat:
+                        @"launchctl bootstrap system %@ 2>/dev/null || "
+                         "launchctl load -w %@", plistPath, plistPath];
+                    const char *commandCString = command.UTF8String;
+                    if (commandCString) {
+                        uint64_t commandBuffer = pm_root_call(session, 2000,
+                                                              "malloc",
+                                                              strlen(commandCString) + 1,
+                                                              0, 0, &ok);
+                        if (ok && commandBuffer) {
+                            if ([session remoteWriteString:commandBuffer
+                                                     value:commandCString]) {
+                                pm_root_call(session, 3000, "system",
+                                             commandBuffer, 0, 0, &ok);
+                                if (ok) installed = YES;
+                            }
+                            pm_root_call(session, 1000, "free", commandBuffer,
+                                         0, 0, &ok);
+                        }
+                    }
+                }
+            }
+            pm_root_call(session, 1000, "free", path, 0, 0, &ok);
+            pm_root_call(session, 1000, "free", content, 0, 0, &ok);
+        });
+    if (installed) {
+        // The helper binds its socket before starting the ANE chain. Wait for
+        // that socket so the next app launch attaches instead of racing into
+        // a second local Terminus chain.
+        const char *socketCString = socketPath.fileSystemRepresentation;
+        for (int i = 0; i < 100; i++) {
+            if (socketCString && access(socketCString, F_OK) == 0) break;
+            usleep(100000);
+        }
+    }
+    printf("[TERMINUS] helper install %s (plist=%s)%s%s\n",
+           installed ? "requested" : "failed", plistPath.UTF8String,
+           error.length ? " error=" : "",
+           error.length ? error.UTF8String : "");
+    return installed;
+}
+
+bool terminus_backend_install_helper(void)
+{
+    return terminus_backend_install_helper_with_handoff(false);
+}
+
 static NSString *const kPMRootTransportError = @"A call into launchd did not complete. Try again.";
 
 // lstat `path` inside launchd (plus stat + readlink for a symlink).
@@ -13178,6 +14164,7 @@ static NSDictionary *pm_root_entry_dict(NSString *name, const struct stat *lst,
 
 NSArray<NSDictionary *> *settings_root_list_directory(NSString *path, BOOL *incompleteOut, NSString **errorOut)
 {
+    if (file_access_applies()) { if (errorOut) *errorOut = kPMRootUnavailable; return nil; }
     if (incompleteOut) *incompleteOut = NO;
     if (!pm_root_path_ok(path)) {
         if (errorOut) *errorOut = @"Path is not absolute or too long.";
@@ -13278,6 +14265,7 @@ NSArray<NSDictionary *> *settings_root_list_directory(NSString *path, BOOL *inco
 
 NSData *settings_root_read_file(NSString *path, NSUInteger maxBytes, BOOL *truncatedOut, NSString **errorOut)
 {
+    if (file_access_applies()) { if (errorOut) *errorOut = kPMRootUnavailable; return nil; }
     if (truncatedOut) *truncatedOut = NO;
     if (!pm_root_path_ok(path)) {
         if (errorOut) *errorOut = @"Path is not absolute or too long.";
@@ -13364,6 +14352,7 @@ NSData *settings_root_read_file(NSString *path, NSUInteger maxBytes, BOOL *trunc
 // follows a symlink. A missing attribute counts as removed.
 BOOL settings_root_remove_xattr(NSString *path, const char *name, NSString **errorOut)
 {
+    if (file_access_applies()) { if (errorOut) *errorOut = kPMRootUnavailable; return NO; }
     if (!pm_root_path_ok(path) || !name || !name[0] || strlen(name) >= 256) {
         if (errorOut) *errorOut = @"Invalid path or attribute name.";
         return NO;
@@ -15509,7 +16498,7 @@ UIViewController *settings_make_process_viewer(void)
 
 UIViewController *settings_make_file_browser(void)
 {
-    return [[FileBrowserViewController alloc] initWithPath:@"/"];
+    return [[FileBrowserViewController alloc] initWithPath:settings_file_browser_start_path()];
 }
 
 UIViewController *settings_make_daemons_viewer(void)
@@ -15517,7 +16506,42 @@ UIViewController *settings_make_daemons_viewer(void)
     return [[DaemonsViewController alloc] init];
 }
 
+// The kernel-reading tools below decoded heap pointers with xpaci(), which
+// drops the MTE tag on iPhone18,x and newer and panicked the kernel (Kernel
+// tag check fault, Cyanide-terminus issue #1). They now use kptr_strip(),
+// which keeps the tag, but that is not yet confirmed on an MTE device. Until
+// it is, hide them there. Set to YES once Process Viewer, File Browser,
+// Daemon Manager, System Info and Cache Cleaner run clean on an iPhone 17 Pro
+// Max.
+static const BOOL kKernelToolsVerifiedOnMTE = NO;
+
+static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
+{
+    // On iOS 27 neither reads kernel memory itself.
+    if (file_access_applies() && [@[ @"filebrowser", @"sysinfo" ] containsObject:row[@"custom"] ?: @""]) return NO;
+    if (kKernelToolsVerifiedOnMTE || !gKernelUsesMTE) return NO;
+    if (ios27_unavailable_tool(row[@"custom"])) return NO;   // shown, but disabled
+    static NSSet<NSString *> *tools;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        tools = [NSSet setWithArray:@[ @"procmgr", @"filebrowser", @"daemons",
+                                       @"sysinfo", @"cleaner" ]];
+    });
+    NSString *custom = row[@"custom"];
+    return custom && [tools containsObject:custom];
+}
+
 - (NSArray<NSDictionary *> *)allSystemBundleRows
+{
+    NSArray<NSDictionary *> *rows = [self allSystemBundleRowsUnfiltered];
+    NSIndexSet *keep = [rows indexesOfObjectsPassingTest:
+        ^BOOL(NSDictionary *row, NSUInteger idx, BOOL *stop) {
+            return !settings_is_mte_hidden_tool(row);
+        }];
+    return [rows objectsAtIndexes:keep];
+}
+
+- (NSArray<NSDictionary *> *)allSystemBundleRowsUnfiltered
 {
     return @[
         @{ @"title": @"OTA Updates",       @"icon": @"icloud.slash.fill",    @"color": [UIColor systemGrayColor],   @"section": @(SectionOTA) },
@@ -15657,12 +16681,16 @@ UIViewController *settings_make_daemons_viewer(void)
             if (n == 0) return 0;
             return self.changelogExpanded ? n + 2 : 1;
         }
-        case RootSectionActions:        return 5;
+        case RootSectionActions:
+            // One extra "Terminus Offset Probe" action on the iOS 27 (Terminus)
+            // era only; the DarkSword-era builds (iOS 17-26) do not show it.
+            return ([NSProcessInfo processInfo].operatingSystemVersion.majorVersion
+                        >= 27) ? 6 : 5;
         case RootSectionTweakBundles:   return (NSInteger)self.tweakBundleRows.count;
         case RootSectionInDev:         return (NSInteger)self.inDevBundleRows.count;
         case RootSectionSystemBundles:  return (NSInteger)self.systemBundleRows.count;
         case RootSectionLara:           return settings_device_supported() ? (NSInteger)self.laraRows.count : 0;
-        case RootSectionAbout:          return 7;
+        case RootSectionAbout:          return 8;
         case RootSectionWarning:        return 0;
         case RootSectionCount:          return 0;
     }
@@ -15709,10 +16737,10 @@ UIViewController *settings_make_daemons_viewer(void)
                 (long)kSBCDefaultFirstPageIcons, (long)kSBCDefaultOtherPageIcons];
     }
     if (s == SectionDarkSwordTweaks) {
-        return @"Imported from DarkSword-Tweaks. These are SpringBoard memory patches: one you turn off stays active until the next respring.";
+        return @"SpringBoard Tweaks (originally from the DarkSword-Tweaks set). These are SpringBoard memory patches: one you turn off stays active until the next respring.";
     }
     if (s == SectionDragCoefficient) {
-        return @"Overrides _UIAnimationDragCoefficient in SpringBoard. Type the raw coefficient: 1.00 = stock, 0.50 = 2× faster, 0.25 = 4× faster, minimum 0.01. Imported from kolbicz/DarkSword-Tweaks.";
+        return @"Overrides _UIAnimationDragCoefficient in SpringBoard. Type the raw coefficient: 1.00 = stock, 0.50 = 2× faster, 0.25 = 4× faster, minimum 0.01. Originally from kolbicz/DarkSword-Tweaks.";
     }
     if (s == SectionLockScreenDuration) {
         return @"Extends the lock screen's own dim-then-sleep timer (separate from Settings > Auto-Lock) so you get more time to read notifications. Type the exact seconds, then tap Apply — it writes the SpringBoard preference SBMinimumLockscreenIdleTime (a global floor) and offers a respring to apply it. Like OTA Updates it is a manual action; the value persists across respring and reboot. Tap Remove to restore stock. Run the chain at least once first so kernel access is active.";
@@ -15720,10 +16748,7 @@ UIViewController *settings_make_daemons_viewer(void)
     if (s == SectionLayoutExtras) {
         NSInteger major = [[NSProcessInfo processInfo] operatingSystemVersion].majorVersion;
         if (major >= 26) {
-            return [NSString stringWithFormat:
-                @"Adds extra padding and per-icon scaling on top of the stock home/dock layout.\n\n"
-                @"Running on iOS %ld: the upstream config-mutation path doesn't exist (AMUIInfographIconListLayout has no mutable configuration), so the iOS 26 path instead walks the live SBIconListView/SBIconView hierarchy and adjusts frames + iconImageInfo directly. One-shot at Run; iOS 26 may re-fit on a subsequent layout pass (rotation, page swipe).",
-                (long)major];
+            return @"Adds extra padding and icon scaling on top of the stock home/dock layout. New apps and pages use it too. Icons keep their proportions; padding moves them closer together, so with a lot of padding also lower the icon scale. Widgets keep their size. Hit Run to apply; values aren't persisted across respring.";
         }
         return @"Adds extra padding and per-icon scaling on top of the stock home/dock layout. Defaults are zero padding and 100% scale (no change). Toggle Enable on and hit Run to apply; values aren't persisted across respring.";
     }
@@ -15876,8 +16901,40 @@ UIViewController *settings_make_daemons_viewer(void)
 
 #pragma mark - Cells
 
+// Why a root row can't be opened on this iOS, or nil.
+static NSString *settings_bundle_row_unavailable(NSDictionary *row)
+{
+    if ([row[@"mg"] boolValue]) return ios27_unavailable_tool(@"mobilegestalt");
+    if ([row[@"tendies"] boolValue]) return ios27_unavailable_tool(@"tendies");
+    if (row[@"lara"]) return ios27_unavailable_tool([NSString stringWithFormat:@"lara.%@", row[@"lara"]]);
+    if (row[@"custom"]) return ios27_unavailable_tool(row[@"custom"]);
+    return ios27_unavailable_section([row[@"section"] integerValue]);
+}
+
+- (UITableViewCell *)buildUnavailableCellWithRow:(NSDictionary *)row reason:(NSString *)reason tableView:(UITableView *)tableView
+{
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"unavailable"];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"unavailable"];
+    }
+    cell.imageView.image = [SettingsViewController iconBadgeWithSymbol:row[@"icon"] color:[UIColor systemGrayColor] size:29.0];
+    cell.textLabel.text = row[@"title"];
+    cell.textLabel.font = [UIFont systemFontOfSize:17.0];
+    cell.textLabel.textColor = UIColor.tertiaryLabelColor;
+    cell.detailTextLabel.text = reason;
+    cell.detailTextLabel.numberOfLines = 0;
+    cell.detailTextLabel.font = [UIFont systemFontOfSize:13.0];
+    cell.detailTextLabel.textColor = UIColor.tertiaryLabelColor;
+    cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    cell.userInteractionEnabled = NO;
+    return cell;
+}
+
 - (UITableViewCell *)buildBundleCellWithRow:(NSDictionary *)row tableView:(UITableView *)tableView
 {
+    NSString *unavailable = settings_bundle_row_unavailable(row);
+    if (unavailable) return [self buildUnavailableCellWithRow:row reason:unavailable tableView:tableView];
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"bundle"];
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"bundle"];
@@ -16070,7 +17127,7 @@ UIViewController *settings_make_daemons_viewer(void)
 
 - (void)openReleasesPage
 {
-    NSURL *url = [NSURL URLWithString:@"https://github.com/soci-art/penumbra/releases"];
+    NSURL *url = [NSURL URLWithString:@"https://github.com/kolbicz/cyanide/releases"];
     if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }
 
@@ -16131,6 +17188,10 @@ UIViewController *settings_make_daemons_viewer(void)
         case 5:
             cell.imageView.image = [SettingsViewController iconBadgeWithSymbol:@"dot.radiowaves.left.and.right" color:UIColor.systemBlueColor size:29.0];
             cell.textLabel.text = @"Share Live Log";
+            break;
+        case 7:
+            cell.imageView.image = [SettingsViewController iconBadgeWithSymbol:@"doc.plaintext.fill" color:UIColor.systemGrayColor size:29.0];
+            cell.textLabel.text = @"Licenses";
             break;
         default:
             cell.imageView.image = [SettingsViewController iconBadgeWithSymbol:@"globe" color:UIColor.systemBlueColor size:29.0];
@@ -16669,7 +17730,7 @@ UIViewController *settings_make_daemons_viewer(void)
             @"\n\nWarning: the saved originals were deleted, so the keypad art on this device cannot be proven to be the stock art. Apply saves whatever is there now as the \"original\", so Restore brings that back instead of the factory art."];
     }
 
-    if (!settings_krw_available_without_exploit()) {
+    if (!file_access_applies() && !settings_krw_available_without_exploit()) {
         message = [message stringByAppendingString:
             @"\n\nKernel access is not active yet: Cyanide runs the chain first, so this takes noticeably longer."];
     }
@@ -18271,6 +19332,11 @@ void cyanide_present_contact(UIViewController *host)
             symbol = @"power.circle.fill";
             color  = UIColor.systemPurpleColor;
             cell.textLabel.text = running ? @"Preparing…" : @"Reboot";
+            NSString *unavailable = ios27_unavailable_tool(@"reboot");
+            if (unavailable) {
+                rowEnabled = NO;
+                cell.detailTextLabel.text = unavailable;
+            }
             if (running) {
                 UIActivityIndicatorView *spin = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
                 spin.color = color;
@@ -18283,11 +19349,20 @@ void cyanide_present_contact(UIViewController *host)
             color  = UIColor.systemRedColor;
             cell.textLabel.text = @"Reset All Packages";
             cell.detailTextLabel.text = anyInstalledOrQueued ? nil : @"Nothing active";
-        } else {
+        } else if (indexPath.row == 4) {
             rowEnabled = YES;
             symbol = @"arrow.down.circle.fill";
             color  = UIColor.systemBlueColor;
             cell.textLabel.text = @"Check for Updates";
+        } else {
+            // Row 5 (iOS 27 / Terminus era only -- see numberOfRowsInSection).
+            // Read-only device/profile/offset report for contributors.
+            rowEnabled = supported;
+            symbol = @"doc.text.magnifyingglass";
+            color  = UIColor.systemTealColor;
+            cell.textLabel.text = @"Terminus Offset Probe";
+            cell.detailTextLabel.text = supported ? @"Share a report for new-device support"
+                                                  : @"Unsupported device";
         }
 
         UIColor *effectiveColor = rowEnabled ? color : UIColor.tertiaryLabelColor;
@@ -19296,6 +20371,145 @@ void cyanide_present_contact(UIViewController *host)
     });
 }
 
+// Terminus Offset Probe: a read-only, shareable report for contributors adding
+// support for a new device/build. Brings up kernel R/W, dumps the device
+// identity, the matched profile and its capabilities, proof-of-KRW, and (when a
+// RemoteCall target exists) the runtime-resolved RemoteCall offsets, then hands
+// the saved file to a share sheet. No tweaks are applied.
+- (void)presentOffsetProbeLogAndRun
+{
+    LogViewController *log = [[LogViewController alloc] init];
+    log.title = @"Offset Probe";
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:log];
+    __weak UINavigationController *weakNav = nav;
+    __weak LogViewController *weakLog = log;
+    log.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
+        initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                      primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+        [weakNav.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+    }]];
+    // Works from the start: the RemoteCall step has no time limit, and a run
+    // that hangs there is the one worth sharing. Until the report is finished
+    // it shares the log so far. finishedPath is only touched on main.
+    __block NSString *finishedPath = nil;
+    log.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
+        initWithBarButtonSystemItem:UIBarButtonSystemItemAction
+                      primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+        LogViewController *lv = weakLog;
+        if (!lv || lv.presentedViewController) return;
+        NSString *text = nil;
+        NSString *path = finishedPath;
+        if (!path) {
+            text = [@"(offset probe log, report not finished)\n"
+                stringByAppendingString:log_inapp_buffer_snapshot() ?: @""];
+            path = TerminusProberWriteReportToDocuments(text);
+        }
+        id item = path.length ? (id)[NSURL fileURLWithPath:path] : (id)text;
+        UIActivityViewController *av = [[UIActivityViewController alloc]
+            initWithActivityItems:@[item] applicationActivities:nil];
+        av.popoverPresentationController.barButtonItem =
+            lv.navigationItem.rightBarButtonItem;
+        [lv presentViewController:av animated:YES completion:nil];
+    }]];
+
+    // The log can stay silent for minutes, so show a spinner and a running
+    // clock above the title until the report is done.
+    UIBarButtonItem *shareItem = log.navigationItem.rightBarButtonItem;
+    UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc]
+        initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    [spinner startAnimating];
+    log.navigationItem.rightBarButtonItems =
+        @[shareItem, [[UIBarButtonItem alloc] initWithCustomView:spinner]];
+    log.navigationItem.prompt = @"Probe running… 0:00 (can take 5 minutes)";
+    NSDate *started = [NSDate date];
+    NSString *(^elapsed)(void) = ^NSString *{
+        int s = (int)-started.timeIntervalSinceNow;
+        return [NSString stringWithFormat:@"%d:%02d", s / 60, s % 60];
+    };
+    NSTimer *clock = [NSTimer timerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *t) {
+        LogViewController *lv = weakLog;
+        if (!lv) { [t invalidate]; return; }
+        lv.navigationItem.prompt = [NSString stringWithFormat:
+            @"Probe running… %@ (can take 5 minutes)", elapsed()];
+    }];
+    // Common modes: keeps ticking while the log is being scrolled.
+    [NSRunLoop.mainRunLoop addTimer:clock forMode:NSRunLoopCommonModes];
+    void (^stopRunning)(NSString *) = ^(NSString *status) {   // main thread only
+        [clock invalidate];
+        LogViewController *lv = weakLog;
+        lv.navigationItem.rightBarButtonItems = @[shareItem];
+        lv.navigationItem.prompt = status;
+    };
+
+    [self presentViewController:nav animated:YES completion:^{
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            if (!settings_try_claim_actions_lock(
+                    "Offset Probe",
+                    "[PROBE] Another action is already running; try again when it has finished.")) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    stopRunning(@"Not started: another action is running");
+                });
+                return;
+            }
+            NSString *report = nil;
+            NSString *savedPath = nil;
+            @try {
+                log_user("[PROBE] Generating Terminus offset report (no tweaks are applied)…\n");
+                report = TerminusProberGenerateReport(YES, ^(NSString *line) {
+                    log_user("%s\n", line.UTF8String ?: "");
+                });
+                savedPath = TerminusProberWriteReportToDocuments(report);
+            } @finally {
+                settings_release_actions_lock();
+            }
+            NSString *finalPath = savedPath;
+            NSString *finalReport = report;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                stopRunning(finalReport.length
+                    ? [NSString stringWithFormat:@"Probe finished in %@. Tap share to send it.", elapsed()]
+                    : @"Probe stopped without a report");
+                if (!weakLog) return;
+                if (finalReport.length == 0) {
+                    log_user("[PROBE] No report was produced; nothing to share.\n");
+                    return;
+                }
+                if (finalPath.length) {
+                    finishedPath = finalPath;
+                    log_user("[PROBE] Report saved: %s\n", finalPath.UTF8String);
+                } else {
+                    log_user("[PROBE] Could not write a file; the share button sends the log.\n");
+                }
+                log_user("[PROBE] Tap the share button (top right) to send it.\n");
+            });
+        });
+    }];
+}
+
+- (void)runTerminusOffsetProbe
+{
+    if (!settings_device_supported()) {
+        settings_simple_alert(self, @"Not Supported", settings_unsupported_message());
+        return;
+    }
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:@"Terminus Offset Probe?"
+                         message:@"Brings up kernel R/W and collects a read-only device, "
+                                  "profile and offset report you can share with the project "
+                                  "to help add support for new devices. No tweaks are applied.\n\n"
+                                  "On A18 / M4 a run can reboot the device, and resolving the "
+                                  "RemoteCall offsets can require a reboot afterward."
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+                                           style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    [ac addAction:[UIAlertAction actionWithTitle:@"Run Probe"
+                                           style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *_) {
+        [weakSelf presentOffsetProbeLogAndRun];
+    }]];
+    settings_present_controller(ac, self);
+}
+
 - (void)runSupervisionAction:(NSString *)action
 {
     if (!settings_device_supported()) return;
@@ -19945,7 +21159,7 @@ void cyanide_present_contact(UIViewController *host)
                     return;
                 }
                 if ([bundle[@"custom"] isEqualToString:@"filebrowser"]) {
-                    FileBrowserViewController *fb = [[FileBrowserViewController alloc] initWithPath:@"/"];
+                    FileBrowserViewController *fb = [[FileBrowserViewController alloc] initWithPath:settings_file_browser_start_path()];
                     [self.navigationController pushViewController:fb animated:YES];
                     return;
                 }
@@ -19973,6 +21187,11 @@ void cyanide_present_contact(UIViewController *host)
                         break;
                     }
                     case 6: [self presentLanguagePicker]; break;
+                    case 7: {
+                        LicensesViewController *licenses = [[LicensesViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+                        [self.navigationController pushViewController:licenses animated:YES];
+                        break;
+                    }
                 }
                 return;
             }
@@ -20115,6 +21334,8 @@ void cyanide_present_contact(UIViewController *host)
             settings_present_controller(ac, self);
         } else if (indexPath.row == 4) {
             [[UpdateChecker shared] checkForUpdatesManuallyFrom:self];
+        } else if (indexPath.row == 5) {
+            [self runTerminusOffsetProbe];
         }
     }
 

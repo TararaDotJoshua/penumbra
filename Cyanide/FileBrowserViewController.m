@@ -4,6 +4,7 @@
 //
 
 #import "FileBrowserViewController.h"
+#import "utils/file_access.h"
 #import "SettingsViewController.h"
 #import "PlistEditorViewController.h"
 #import "FBAppContainers.h"
@@ -36,6 +37,13 @@ static void fb_suppress_popup_bar(UIViewController *vc, BOOL suppressed)
 // so a later session can't delete anything by accident. Changes are made as
 // user mobile, so Unix permissions still apply.
 static _Atomic(bool) g_fb_write_enabled = false;
+
+// Root Access goes through launchd, which iOS 27 doesn't have yet.
+static BOOL fb_root_access_on(void)
+{
+    return !file_access_applies() &&
+           [NSUserDefaults.standardUserDefaults boolForKey:kSettingsFileBrowserRootAccess];
+}
 
 BOOL filebrowser_write_enabled(void)
 {
@@ -2332,7 +2340,7 @@ static NSString *fb_size_notes(FBSizeJob *job, BOOL rootOn)
     if (job.unreadable)
         [notes addObject:[NSString stringWithFormat:@"%@ folder%@ could not be read%@.", fb_count_string(job.unreadable),
                           job.unreadable == 1 ? @"" : @"s",
-                          rootOn ? @"" : @" (turn on Root Access in ⋯ to include them)"]];
+                          rootOn || file_access_applies() ? @"" : @" (turn on Root Access in ⋯ to include them)"]];
     if (job.viaRoot && job.estimated)
         [notes addObject:[NSString stringWithFormat:@"%@ folder%@ read as root; the on-disk size of %@ file%@ is estimated.",
                           fb_count_string(job.viaRoot), job.viaRoot == 1 ? @"" : @"s",
@@ -2353,7 +2361,7 @@ static NSString *fb_size_notes(FBSizeJob *job, BOOL rootOn)
 // from a result.
 static void fb_show_folder_size(UIViewController *host, NSString *path)
 {
-    BOOL rootOn = [NSUserDefaults.standardUserDefaults boolForKey:kSettingsFileBrowserRootAccess];
+    BOOL rootOn = fb_root_access_on();
     FBSizeJob *job = [FBSizeJob new];
     atomic_init(&job->cancelled, false);
     NSString *title = path.lastPathComponent.length ? path.lastPathComponent : path;
@@ -2692,7 +2700,7 @@ static const NSUInteger kFBSizeShownItems = 100;
 - (void)lookUpContainer
 {
     NSString *path = self.path;
-    BOOL viaRoot = [NSUserDefaults.standardUserDefaults boolForKey:kSettingsFileBrowserRootAccess];
+    BOOL viaRoot = fb_root_access_on();
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         FBAppContainer *c = fb_container_for_path(path, viaRoot);
@@ -2886,9 +2894,9 @@ static const NSUInteger kFBSizeShownItems = 100;
             option(@"Hidden Files", kSettingsFileBrowserShowHidden),
             option(@"Inaccessible Items", kSettingsFileBrowserShowInaccessible),
         ]],
-        [UIMenu menuWithTitle:@"Access" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[
-            option(@"Root Access (read-only)", kSettingsFileBrowserRootAccess),
-        ]],
+        [UIMenu menuWithTitle:@"Access" image:nil identifier:nil options:UIMenuOptionsDisplayInline
+                     children:file_access_applies() ? @[]
+                         : @[ option(@"Root Access (read-only)", kSettingsFileBrowserRootAccess) ]],
     ]];
     UIBarButtonItem *go = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"ellipsis.circle"]
                                                             menu:optionsMenu];
@@ -3227,7 +3235,7 @@ static const NSUInteger kFBSizeShownItems = 100;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     BOOL showHidden = [d boolForKey:kSettingsFileBrowserShowHidden];
     BOOL showInaccessible = [d boolForKey:kSettingsFileBrowserShowInaccessible];
-    BOOL rootOn = [d boolForKey:kSettingsFileBrowserRootAccess];
+    BOOL rootOn = fb_root_access_on();
     __weak typeof(self) weakSelf = self;
     void (^publish)(NSArray<FBEntry *> *, NSString *, BOOL, BOOL) =
         ^(NSArray<FBEntry *> *entries, NSString *status, BOOL viaRoot, BOOL incomplete) {
@@ -3267,8 +3275,16 @@ static const NSUInteger kFBSizeShownItems = 100;
         };
         NSError *err = nil;
         BOOL ordinaryIncomplete = NO;
+        // iOS 27.2.1 refuses some folders below Library until asked for them.
+        if (file_access_applies()) (void)file_access_ensure_path(path);
         NSArray<NSString *> *names = fb_bounded_directory_names(path, &ordinaryIncomplete, &err);
         NSString *status = nil;
+        // iOS 27 won't list mobile's folder itself: show what opens inside it.
+        BOOL knownOnly = NO;
+        if (!names && file_access_applies()) {
+            NSArray<NSString *> *known = file_access_known_children(path);
+            if (known.count) { names = known; knownOnly = YES; }
+        }
 
         // Not readable as mobile and root access is on: list it through launchd.
         if (!names && rootOn) {
@@ -3302,6 +3318,11 @@ static const NSUInteger kFBSizeShownItems = 100;
         for (NSString *name in names) {
             if (!showHidden && [name hasPrefix:@"."]) { filteredOut++; continue; }
             FBEntry *e = fb_entry_at(path, name);
+            if (knownOnly) {   // may refuse lstat or listing, but leads somewhere
+                e.isDirectory = YES;
+                e.readable = YES;
+                e.statFailed = NO;
+            }
             // With root access on, an item mobile can't read is exactly what
             // root can open: keep it, and route it through launchd.
             if (rootOn && !e.readable && !e.statFailed) {
@@ -3325,7 +3346,8 @@ static const NSUInteger kFBSizeShownItems = 100;
             else if (code == ENOTDIR)
                 status = @"Not a folder.";
             else if (code == EACCES || code == EPERM || err.code == NSFileReadNoPermissionError)
-                status = @"Permission denied. Turn on Root Access (read-only) in the ⋯ menu to read it as root.";
+                status = file_access_applies() ? @"iOS doesn't let Cyanide open this folder."
+                    : @"Permission denied. Turn on Root Access (read-only) in the ⋯ menu to read it as root.";
             else
                 status = err.localizedDescription ?: @"Couldn't read this folder.";
         } else if (!names) {
@@ -3357,7 +3379,8 @@ static const NSUInteger kFBSizeShownItems = 100;
     [self.refreshControl endRefreshing];
     if (self.unlocking) return;
     self.unlocking = YES;
-    self.status = @"Lifting the filesystem sandbox through SpringBoard… (one time per app launch)";
+    self.status = file_access_applies() ? @"Getting file access…"
+        : @"Lifting the filesystem sandbox through SpringBoard… (one time per app launch)";
     [self applyFilter];
     __weak typeof(self) weakSelf = self;
     settings_unlock_filesystem_async(NO, ^(BOOL ok, NSString *message) {

@@ -5,6 +5,7 @@
 
 #import "SystemInfoViewController.h"
 #import "SettingsViewController.h"
+#import "utils/file_access.h"
 #import "installer/MainTabBarController.h"
 #import <fts.h>
 #import <sys/mount.h>
@@ -238,14 +239,16 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     self.appSort = [NSUserDefaults.standardUserDefaults integerForKey:kSIAppSortKey];
     [self updateSortMenu];
     [self refreshLocal];
-    [self readBatteryAllowingFullExploit:NO];
+    // iOS 27: the battery may need a SpringBoard session, so only when tapped.
+    if (file_access_applies()) self.batteryStatus = @"Tap to read. This may need a run first.";
+    else [self readBatteryAllowingFullExploit:NO];
 }
 
 - (void)pullToRefresh
 {
     [self.refreshControl endRefreshing];
     [self refreshLocal];
-    [self readBatteryAllowingFullExploit:NO];
+    if (!file_access_applies()) [self readBatteryAllowingFullExploit:NO];
     if (self.apps.count) [self scanAppsAllowingFullExploit:NO];   // only once calculated
 }
 
@@ -253,6 +256,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 
 - (void)updateSortMenu
 {
+    if (file_access_applies()) return;   // no app list there
     NSArray *titles = @[ @"Total Size", @"App Size", @"Data Size", @"Name" ];
     NSMutableArray *actions = [NSMutableArray array];
     __weak typeof(self) weakSelf = self;
@@ -447,7 +451,8 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView
 {
-    return SISectionCount;
+    // iOS 27: the app bundles can't be read, so no Apps section (the last one).
+    return file_access_applies() ? SISectionApps : SISectionCount;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
@@ -574,7 +579,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if (indexPath.section == SISectionBattery && !self.batteryRows.count && !self.readingBattery) {
-        if (![self.batteryStatus isEqualToString:kSettingsNoKernelAccessHint])
+        if (file_access_applies() || ![self.batteryStatus isEqualToString:kSettingsNoKernelAccessHint])
             [self readBatteryAllowingFullExploit:NO];
     } else if (indexPath.section == SISectionApps && self.appsStatus && indexPath.row == 0 && !self.scanningApps) {
         if (![self.appsStatus isEqualToString:kSettingsNoKernelAccessHint])

@@ -4,6 +4,10 @@
 //
 //  Created by seo on 3/29/26.
 //
+//  Parts of this file adapt Terminus code, which remains under GPL-3.0.
+//  Copyright (C) 2026 Terminus contributors. Adapted since 2026-12-26.
+//  See Cyanide/terminus/NOTICE-Terminus.txt.
+//
 
 #import <Foundation/Foundation.h>
 #import "RemoteCall.h"
@@ -12,6 +16,7 @@
 #import "../kexploit/offsets.h"
 #import "../kexploit/kutils.h"
 #import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/terminus_backend.h"
 
 #define VM_PAGE_PACKED_PTR_BITS                         31
 #define VM_PAGE_PACKED_PTR_SHIFT                        6
@@ -27,14 +32,30 @@ uint64_t vm_map_get_header(uint64_t vm_map_ptr)
     return vm_map_ptr + off_vm_map_hdr;
 }
 
+// Terminus H12 vm_map links are PAC-signed kernel pointers. xpaci alone can
+// return only their low 40 bits (observed 0x8000000000 for
+// 0xffffff8000000000), so decode with the Terminus 39-bit reconstruction.
+static uint64_t vm_read_kernel_link(uint64_t addr)
+{
+    uint64_t raw = kread64(addr);
+    uint64_t decoded = kutils_decode_kernel_ptr(raw);
+    static int logged;
+    if (terminus_backend_is_active() && logged < 8) {
+        logged++;
+        printf("[VM] link raw=%#llx decoded=%#llx at %#llx\n",
+               raw, decoded, addr);
+    }
+    return decoded;
+}
+
 uint64_t vm_map_header_get_first_entry(uint64_t vm_header_ptr)
 {
-    return kread_ptr(vm_header_ptr + off_vm_map_header_links_next);
+    return vm_read_kernel_link(vm_header_ptr + off_vm_map_header_links_next);
 }
 
 uint64_t vm_map_entry_get_next_entry(uint64_t vm_entry_ptr)
 {
-    return kread_ptr(vm_entry_ptr + off_vm_map_entry_links_next);
+    return vm_read_kernel_link(vm_entry_ptr + off_vm_map_entry_links_next);
 }
 
 uint32_t vm_header_get_nentries(uint64_t vm_header_ptr)
@@ -141,6 +162,16 @@ struct VMObject vm_get_object(uint64_t map, uint64_t address)
  
     uint32_t vme_object = entry.vme_object_or_delta;
     uint64_t vmeObject = vm_unpack_pointer((uint64_t)vme_object, &params);
+    static int objectLogCount;
+    if (terminus_backend_is_active() && objectLogCount < 8) {
+        objectLogCount++;
+        printf("[VM] object user=%#llx entry=%#llx range=[%#llx,%#llx) "
+               "packed=%#x object=%#llx base=%#llx\n",
+               address, entryAddr,
+               (unsigned long long)entry.links.start,
+               (unsigned long long)entry.links.end,
+               vme_object, vmeObject, VM_MIN_KERNEL_ADDRESS);
+    }
     if (!is_kaddr_valid(vmeObject)) {
         printf("[%s:%d] invalid VM object 0x%llx for user address 0x%llx\n",
                __FUNCTION__, __LINE__,

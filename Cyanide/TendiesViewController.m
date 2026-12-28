@@ -51,7 +51,7 @@ typedef NS_ENUM(NSInteger, TDSection) {
     self.status = [name stringByAppendingString:@"…"];
     [self.tableView reloadData];
     __weak typeof(self) weakSelf = self;
-    settings_kernel_file_tool_async("Tendies", NO, work, ^(BOOL ok, NSString *message) {
+    settings_mobile_file_tool_async("Tendies", work, ^(BOOL ok, NSString *message) {
         typeof(self) me = weakSelf;
         if (!me) return;
         me.busy = NO;
