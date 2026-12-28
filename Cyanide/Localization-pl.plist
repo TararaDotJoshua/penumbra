@@ -101,6 +101,52 @@
 		<string>Cyanide nie ma zapisanego dostępu do jądra (na przykład po ponownym uruchomieniu). Otwórz Cyanide, uruchom go raz i spróbuj ponownie.</string>
 		<key>(no information)</key>
 		<string>(brak informacji)</string>
+		<key>Every app, every speed</key>
+		<string>Każda aplikacja, każda prędkość</string>
+		<key>Apps scroll at 120 Hz even when slow, where iOS picks 48 to 80. Uses more battery while scrolling.</key>
+		<string>Aplikacje przewijają w 120 Hz nawet powoli, gdy iOS wybiera od 48 do 80. Zużywa więcej baterii podczas przewijania.</string>
+		<key>Cyanide itself: Every speed</key>
+		<string>Cyanide: każda prędkość</string>
+		<key>Cyanide itself: Apple's speeds</key>
+		<string>Cyanide: ustawienia Apple</string>
+		<key>Set when an app is opened. Close and reopen apps, and Cyanide, after a run.</key>
+		<string>Działa od otwarcia aplikacji. Po uruchomieniu zamknij i otwórz ponownie aplikacje oraz Cyanide.</string>
+		<key>Always hold 120 Hz</key>
+		<string>Zawsze utrzymuj 120 Hz</string>
+		<key>Also when nothing is touched. May stop the display from slowing down and uses more battery.</key>
+		<string>Także bez dotykania ekranu. Ekran może przestać zwalniać i zużywa więcej baterii.</string>
+		<key>120 Hz is requested for 5 seconds each time a touch starts or ends. Then iOS decides again, so the display can slow down. With "Every app, every speed", apps also ask for 120 Hz whenever they scroll, and the 60 Hz limit for apps that don't declare 120 Hz is lifted. Games and videos that ask for 60 or less, and Low Power Mode, stay as they are. A respring ends both. An option for fast animations stays on until you restore the normal frame rate here or reboot.</key>
+		<string>120 Hz jest żądane przez 5 sekund za każdym razem, gdy dotyk się zaczyna lub kończy. Potem znów decyduje iOS i ekran może zwolnić. Z opcją „Każda aplikacja, każda prędkość” aplikacje żądają 120 Hz także przy każdym przewijaniu, a limit 60 Hz dla aplikacji, które nie deklarują 120 Hz, zostaje zniesiony. Gry i filmy żądające 60 lub mniej oraz tryb niskiego zużycia energii pozostają bez zmian. Respring kończy oba działania. Opcja dla szybkich animacji pozostaje włączona, dopóki nie przywrócisz tutaj normalnej częstotliwości lub nie uruchomisz ponownie urządzenia.</string>
+		<key>iPhones often scroll at 80 Hz or less. This requests 120 Hz for 5 seconds each time a touch starts or ends, and apps opened afterwards scroll at 120 Hz at every speed. With nothing moving, the display is left to iOS, so it can slow down and save power.
+
+Lasts until the next respring. ProMotion displays only.</key>
+		<string>iPhone'y często przewijają w 80 Hz lub mniej. Ta funkcja żąda 120 Hz przez 5 sekund za każdym razem, gdy dotyk się zaczyna lub kończy, a otwarte później aplikacje przewijają w 120 Hz przy każdej prędkości. Gdy nic się nie rusza, decyduje iOS, więc ekran może zwolnić i oszczędzać energię.
+
+Działa do następnego respringu. Tylko ekrany ProMotion.</string>
+		<key>Scroll at 120 Hz instead of 80</key>
+		<string>Przewijanie w 120 Hz zamiast 80</string>
+		<key>120 Hz ProMotion</key>
+		<string>120 Hz ProMotion</string>
+		<key>120 Hz: Not confirmed</key>
+		<string>120 Hz: niepotwierdzone</string>
+		<key>Not confirmed</key>
+		<string>Niepotwierdzone</string>
+		<key>120 Hz: Off</key>
+		<string>120 Hz: wył.</string>
+		<key>120 Hz: On</key>
+		<string>120 Hz: wł.</string>
+		<key>Only checked on iOS 27.0.1 (24A446).</key>
+		<string>Sprawdzono tylko w iOS 27.0.1 (24A446).</string>
+		<key>Restore Normal Frame Rate</key>
+		<string>Przywróć normalną częstotliwość</string>
+		<key>Stays on after Cyanide closes, until a respring.</key>
+		<string>Działa po zamknięciu Cyanide, do ponownego uruchomienia SpringBoard.</string>
+		<key>Turn it on in the Installer.</key>
+		<string>Włącz w instalatorze.</string>
+		<key>Turns off with the next run.</key>
+		<string>Wyłączy się przy następnym uruchomieniu.</string>
+		<key>Your settings apply with the next run.</key>
+		<string>Ustawienia zostaną zastosowane przy następnym uruchomieniu.</string>
 		<key>12h time</key>
 		<string>Format 12-godzinny</string>
 		<key>24h time</key>

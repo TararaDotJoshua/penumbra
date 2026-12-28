@@ -101,6 +101,52 @@
 		<string>O Cyanide não tem acesso ao kernel salvo (por exemplo, após reiniciar). Abra o Cyanide, execute-o uma vez e tente novamente.</string>
 		<key>(no information)</key>
 		<string>(sem informações)</string>
+		<key>Every app, every speed</key>
+		<string>Todos os apps, em qualquer velocidade</string>
+		<key>Apps scroll at 120 Hz even when slow, where iOS picks 48 to 80. Uses more battery while scrolling.</key>
+		<string>Os apps rolam a 120 Hz mesmo devagar, quando o iOS escolhe de 48 a 80. Gasta mais bateria durante a rolagem.</string>
+		<key>Cyanide itself: Every speed</key>
+		<string>Cyanide: qualquer velocidade</string>
+		<key>Cyanide itself: Apple's speeds</key>
+		<string>Cyanide: valores da Apple</string>
+		<key>Set when an app is opened. Close and reopen apps, and Cyanide, after a run.</key>
+		<string>Vale a partir da abertura do app. Feche e reabra os apps, e o Cyanide, depois de uma execução.</string>
+		<key>Always hold 120 Hz</key>
+		<string>Manter sempre 120 Hz</string>
+		<key>Also when nothing is touched. May stop the display from slowing down and uses more battery.</key>
+		<string>Também sem tocar na tela. A tela pode deixar de reduzir a frequência e gasta mais bateria.</string>
+		<key>120 Hz is requested for 5 seconds each time a touch starts or ends. Then iOS decides again, so the display can slow down. With "Every app, every speed", apps also ask for 120 Hz whenever they scroll, and the 60 Hz limit for apps that don't declare 120 Hz is lifted. Games and videos that ask for 60 or less, and Low Power Mode, stay as they are. A respring ends both. An option for fast animations stays on until you restore the normal frame rate here or reboot.</key>
+		<string>120 Hz são solicitados por 5 segundos sempre que um toque começa ou termina. Depois o iOS volta a decidir e a tela pode desacelerar. Com "Todos os apps, em qualquer velocidade", os apps também pedem 120 Hz sempre que rolam, e o limite de 60 Hz dos apps que não declaram 120 Hz é removido. Jogos e vídeos que pedem 60 ou menos, e o Modo Pouca Energia, continuam iguais. Um respring encerra ambos. Uma opção para animações rápidas continua ligada até você restaurar aqui a taxa normal ou reiniciar.</string>
+		<key>iPhones often scroll at 80 Hz or less. This requests 120 Hz for 5 seconds each time a touch starts or ends, and apps opened afterwards scroll at 120 Hz at every speed. With nothing moving, the display is left to iOS, so it can slow down and save power.
+
+Lasts until the next respring. ProMotion displays only.</key>
+		<string>Os iPhones costumam rolar a 80 Hz ou menos. Isto solicita 120 Hz por 5 segundos sempre que um toque começa ou termina, e os apps abertos depois rolam a 120 Hz em qualquer velocidade. Sem movimento, o iOS decide e a tela pode desacelerar e economizar energia.
+
+Dura até o próximo respring. Somente telas ProMotion.</string>
+		<key>Scroll at 120 Hz instead of 80</key>
+		<string>Rolagem a 120 Hz em vez de 80</string>
+		<key>120 Hz ProMotion</key>
+		<string>120 Hz ProMotion</string>
+		<key>120 Hz: Not confirmed</key>
+		<string>120 Hz: não confirmado</string>
+		<key>Not confirmed</key>
+		<string>Não confirmado</string>
+		<key>120 Hz: Off</key>
+		<string>120 Hz: desativado</string>
+		<key>120 Hz: On</key>
+		<string>120 Hz: ativado</string>
+		<key>Only checked on iOS 27.0.1 (24A446).</key>
+		<string>Verificado apenas no iOS 27.0.1 (24A446).</string>
+		<key>Restore Normal Frame Rate</key>
+		<string>Restaurar a taxa de quadros normal</string>
+		<key>Stays on after Cyanide closes, until a respring.</key>
+		<string>Continua ativo após fechar o Cyanide, até reiniciar o SpringBoard.</string>
+		<key>Turn it on in the Installer.</key>
+		<string>Ative no instalador.</string>
+		<key>Turns off with the next run.</key>
+		<string>Será desativado na próxima execução.</string>
+		<key>Your settings apply with the next run.</key>
+		<string>Seus ajustes serão aplicados na próxima execução.</string>
 		<key>12h time</key>
 		<string>Formato de 12 horas</string>
 		<key>24h time</key>

@@ -6,7 +6,8 @@
 //  session inside SpringBoard; there is no file access, no launchd session and
 //  no session in other system processes, and live tweaks are off. Blocked
 //  items stay visible but disabled. To turn one on again, delete its entry in
-//  ios27_availability.m. Always nil below iOS 27.
+//  ios27_availability.m. Always nil below iOS 27, except for 120 Hz ProMotion,
+//  which is checked per build (force120_build_verified).
 //
 
 #ifndef ios27_availability_h

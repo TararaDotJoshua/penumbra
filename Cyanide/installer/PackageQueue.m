@@ -183,7 +183,16 @@ static BOOL PackageShouldAutoQueueForApply(Package *package)
 
 - (NSArray<Package *> *)queuedUninstalls
 {
-    if (![self hasExplicitHideHomeBarQueued]) return [self.uninstalls copy];
+    if (![self hasExplicitHideHomeBarQueued]) {
+        NSMutableArray<Package *> *out = [self.uninstalls mutableCopy];
+        for (Package *p in [PackageCatalog allPackages]) {
+            if (![self packageNeedsUndo:p]) continue;
+            if ([self packageInArray:out matching:p]) continue;
+            if ([self packageInArray:self.installs matching:p]) continue;
+            [out addObject:p];
+        }
+        return out;
+    }
 
     NSMutableArray<Package *> *onlyHomeBar = [NSMutableArray array];
     for (Package *p in self.uninstalls) {
@@ -202,9 +211,17 @@ static BOOL PackageShouldAutoQueueForApply(Package *package)
     if (!package.isInstalled && !PackageCanQueueInstall(package)) return PackageQueueIntentNone;
     if ([self packageInArray:self.installs matching:package])   return PackageQueueIntentInstall;
     if ([self packageInArray:self.uninstalls matching:package]) return PackageQueueIntentUninstall;
+    if ([self packageNeedsUndo:package]) return PackageQueueIntentUninstall;
     if (package.isInstallDisabled) return PackageQueueIntentNone;
     if (PackageShouldAutoQueueForApply(package)) return PackageQueueIntentInstall;
     return PackageQueueIntentNone;
+}
+
+// Switched off, but still active on the phone. Read from its state, so it stays
+// pending after a failed run, a cleared queue or a relaunch.
+- (BOOL)packageNeedsUndo:(Package *)package
+{
+    return package.kind == PackageInstallKindToggle && settings_tweak_undo_pending(package.enabledKey);
 }
 
 - (Package *)packageInArray:(NSArray<Package *> *)array matching:(Package *)package
@@ -341,6 +358,15 @@ static BOOL PackageShouldAutoQueueForApply(Package *package)
 - (void)queueIntent:(PackageQueueIntent)intent forPackage:(Package *)package
 {
     if (![self canQueueIntent:intent forPackage:package reason:nil]) return;
+    if (intent == PackageQueueIntentUninstall && [self packageNeedsUndo:package]) {
+        // Already off: removePackage: would switch it on again.
+        Package *match = [self packageInArray:self.installs matching:package];
+        if (match) [self.installs removeObject:match];
+        if (![self packageInArray:self.uninstalls matching:package]) [self.uninstalls addObject:package];
+        [self notifyChange];
+        [self notifyEnqueue];
+        return;
+    }
     [self removePackage:package];
     if (intent == PackageQueueIntentInstall) {
         if (!PackageCanQueueInstall(package)) return;
@@ -355,9 +381,11 @@ static BOOL PackageShouldAutoQueueForApply(Package *package)
 - (void)removePackage:(Package *)package
 {
     BOOL hadExplicitIntent = NO;
+    BOOL keepActive = [self packageNeedsUndo:package];
     Package *match = [self packageInArray:self.installs matching:package];
     if (match) {
         hadExplicitIntent = YES;
+        keepActive = NO;
         [self.installs removeObject:match];
     }
     match = [self packageInArray:self.uninstalls matching:package];
@@ -365,7 +393,10 @@ static BOOL PackageShouldAutoQueueForApply(Package *package)
         hadExplicitIntent = YES;
         [self.uninstalls removeObject:match];
     }
-    if (!hadExplicitIntent && PackageShouldAutoQueueForApply(package)) {
+    if (keepActive) {
+        // The deactivation was cancelled, and it's still active on the phone.
+        [package applyCommittedState:YES];
+    } else if (!hadExplicitIntent && PackageShouldAutoQueueForApply(package)) {
         [package applyCommittedState:NO];
     }
     [self notifyChange];

@@ -101,6 +101,52 @@
 		<string>Cyanide 没有已保存的内核访问（例如重启后）。请打开 Cyanide 运行一次，然后重试。</string>
 		<key>(no information)</key>
 		<string>（无信息）</string>
+		<key>Every app, every speed</key>
+		<string>所有 App，所有速度</string>
+		<key>Apps scroll at 120 Hz even when slow, where iOS picks 48 to 80. Uses more battery while scrolling.</key>
+		<string>即使慢速滑动，App 也以 120 Hz 滚动（iOS 默认只用 48 到 80）。滚动时耗电更多。</string>
+		<key>Cyanide itself: Every speed</key>
+		<string>Cyanide 自身：所有速度</string>
+		<key>Cyanide itself: Apple's speeds</key>
+		<string>Cyanide 自身：苹果默认速度</string>
+		<key>Set when an app is opened. Close and reopen apps, and Cyanide, after a run.</key>
+		<string>在 App 打开时生效。运行后，请关闭并重新打开各个 App 和 Cyanide。</string>
+		<key>Always hold 120 Hz</key>
+		<string>始终保持 120 Hz</string>
+		<key>Also when nothing is touched. May stop the display from slowing down and uses more battery.</key>
+		<string>没有触摸时也保持。屏幕可能无法降频，耗电更多。</string>
+		<key>120 Hz is requested for 5 seconds each time a touch starts or ends. Then iOS decides again, so the display can slow down. With "Every app, every speed", apps also ask for 120 Hz whenever they scroll, and the 60 Hz limit for apps that don't declare 120 Hz is lifted. Games and videos that ask for 60 or less, and Low Power Mode, stay as they are. A respring ends both. An option for fast animations stays on until you restore the normal frame rate here or reboot.</key>
+		<string>每次触摸开始或结束时请求 120 Hz，持续 5 秒。随后交还给 iOS，屏幕可以降频。开启“所有 App，所有速度”后，App 只要在滚动就会请求 120 Hz，并解除未声明支持 120 Hz 的 App 的 60 Hz 限制。自行要求 60 或更低的游戏和视频，以及低电量模式，不受影响。Respring 会结束这两项。快速动画选项会一直开启，直到你在此恢复正常帧率或重启。</string>
+		<key>iPhones often scroll at 80 Hz or less. This requests 120 Hz for 5 seconds each time a touch starts or ends, and apps opened afterwards scroll at 120 Hz at every speed. With nothing moving, the display is left to iOS, so it can slow down and save power.
+
+Lasts until the next respring. ProMotion displays only.</key>
+		<string>iPhone 滚动时常常只有 80 Hz 或更低。每次触摸开始或结束时，此插件会请求 120 Hz，持续 5 秒；之后打开的 App 在任何滑动速度下都以 120 Hz 滚动。画面静止时，屏幕交还给 iOS，可以降频省电。
+
+有效期到下次 Respring。仅适用于 ProMotion 屏幕。</string>
+		<key>Scroll at 120 Hz instead of 80</key>
+		<string>以 120 Hz 而不是 80 Hz 滚动</string>
+		<key>120 Hz ProMotion</key>
+		<string>120 Hz ProMotion</string>
+		<key>120 Hz: Not confirmed</key>
+		<string>120 Hz：未确认</string>
+		<key>Not confirmed</key>
+		<string>未确认</string>
+		<key>120 Hz: Off</key>
+		<string>120 Hz：关</string>
+		<key>120 Hz: On</key>
+		<string>120 Hz：开</string>
+		<key>Only checked on iOS 27.0.1 (24A446).</key>
+		<string>仅在 iOS 27.0.1（24A446）上验证过。</string>
+		<key>Restore Normal Frame Rate</key>
+		<string>恢复正常帧率</string>
+		<key>Stays on after Cyanide closes, until a respring.</key>
+		<string>关闭 Cyanide 后仍然有效，直到 Respring。</string>
+		<key>Turn it on in the Installer.</key>
+		<string>请在安装器中开启。</string>
+		<key>Turns off with the next run.</key>
+		<string>下次运行时关闭。</string>
+		<key>Your settings apply with the next run.</key>
+		<string>你的设置将在下次运行时应用。</string>
 		<key>12h time</key>
 		<string>12 小时制</string>
 		<key>24h time</key>

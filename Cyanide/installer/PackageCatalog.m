@@ -141,6 +141,7 @@ static const NSInteger kSecOTA              = SectionOTA;
 static const NSInteger kSecCarPlay          = SectionCarPlay;
 static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecAutomationBanners = SectionAutomationBanners;
+static const NSInteger kSecForce120         = SectionForce120;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -383,6 +384,19 @@ static const NSInteger kSecAutomationBanners = SectionAutomationBanners;
                                           isNew:NO];
         appSwitcherGrid.settingsSection = kSecAppSwitcherGrid;
         appSwitcherGrid.unstableWarning = @"Beta: patches SpringBoard runtime methods in memory. Respring restores stock, but unsupported builds may glitch the app switcher or crash SpringBoard. Re-run after any respring.";
+
+        Package *force120 = [[Package alloc] initWithIdentifier:@"com.darksword.force120"
+                                           name:@"120 Hz ProMotion"
+                               shortDescription:@"Scroll at 120 Hz instead of 80"
+                                longDescription:@"iPhones often scroll at 80 Hz or less. This requests 120 Hz for 5 seconds each time a touch starts or ends, and apps opened afterwards scroll at 120 Hz at every speed. With nothing moving, the display is left to iOS, so it can slow down and save power.\n\nLasts until the next respring. ProMotion displays only."
+                                        version:version
+                                         author:@"Cyanide"
+                                       category:@"SpringBoard"
+                                     symbolName:@"speedometer"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsForce120Enabled
+                                          isNew:YES];
+        force120.settingsSection = kSecForce120;
 
         Package *floatingDock = [[Package alloc] initWithIdentifier:@"com.darksword.floatingdock"
                                            name:@"iPad Dock"
@@ -672,6 +686,7 @@ static const NSInteger kSecAutomationBanners = SectionAutomationBanners;
             snowboardLite,
             liveWP,
             appSwitcherGrid,
+            force120,
             floatingDock,
             lockedPreviews,
             autoClose,

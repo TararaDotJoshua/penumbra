@@ -101,6 +101,52 @@
 		<string>Cyanide ไม่มีการเข้าถึงเคอร์เนลที่บันทึกไว้ (เช่น หลังรีสตาร์ท) เปิด Cyanide และรันหนึ่งครั้ง แล้วลองอีกครั้ง</string>
 		<key>(no information)</key>
 		<string>(ไม่มีข้อมูล)</string>
+		<key>Every app, every speed</key>
+		<string>ทุกแอป ทุกความเร็ว</string>
+		<key>Apps scroll at 120 Hz even when slow, where iOS picks 48 to 80. Uses more battery while scrolling.</key>
+		<string>แอปเลื่อนที่ 120 Hz แม้เลื่อนช้า ซึ่ง iOS เลือก 48 ถึง 80 ใช้แบตเตอรี่มากขึ้นขณะเลื่อน</string>
+		<key>Cyanide itself: Every speed</key>
+		<string>ตัว Cyanide เอง: ทุกความเร็ว</string>
+		<key>Cyanide itself: Apple's speeds</key>
+		<string>ตัว Cyanide เอง: ค่าของ Apple</string>
+		<key>Set when an app is opened. Close and reopen apps, and Cyanide, after a run.</key>
+		<string>มีผลเมื่อเปิดแอป หลังการรันให้ปิดแล้วเปิดแอปและ Cyanide ใหม่</string>
+		<key>Always hold 120 Hz</key>
+		<string>คง 120 Hz ไว้ตลอด</string>
+		<key>Also when nothing is touched. May stop the display from slowing down and uses more battery.</key>
+		<string>แม้ไม่ได้แตะหน้าจอ หน้าจออาจไม่ลดความถี่ลงและใช้แบตเตอรี่มากขึ้น</string>
+		<key>120 Hz is requested for 5 seconds each time a touch starts or ends. Then iOS decides again, so the display can slow down. With "Every app, every speed", apps also ask for 120 Hz whenever they scroll, and the 60 Hz limit for apps that don't declare 120 Hz is lifted. Games and videos that ask for 60 or less, and Low Power Mode, stay as they are. A respring ends both. An option for fast animations stays on until you restore the normal frame rate here or reboot.</key>
+		<string>ขอ 120 Hz เป็นเวลา 5 วินาทีทุกครั้งที่การสัมผัสเริ่มหรือสิ้นสุด จากนั้น iOS จะตัดสินใจเอง หน้าจอจึงลดความเร็วลงได้ เมื่อเปิด "ทุกแอป ทุกความเร็ว" แอปจะขอ 120 Hz ทุกครั้งที่เลื่อนด้วย และยกเลิกขีดจำกัด 60 Hz ของแอปที่ไม่ได้ประกาศรองรับ 120 Hz เกมและวิดีโอที่ขอ 60 หรือต่ำกว่า รวมถึงโหมดประหยัดพลังงานจะยังเหมือนเดิม Respring จะสิ้นสุดทั้งสองอย่าง ตัวเลือกสำหรับแอนิเมชันเร็วจะเปิดอยู่จนกว่าคุณจะคืนค่าอัตราเฟรมปกติที่นี่หรือรีบูต</string>
+		<key>iPhones often scroll at 80 Hz or less. This requests 120 Hz for 5 seconds each time a touch starts or ends, and apps opened afterwards scroll at 120 Hz at every speed. With nothing moving, the display is left to iOS, so it can slow down and save power.
+
+Lasts until the next respring. ProMotion displays only.</key>
+		<string>iPhone มักเลื่อนที่ 80 Hz หรือต่ำกว่า ฟีเจอร์นี้ขอ 120 Hz เป็นเวลา 5 วินาทีทุกครั้งที่การสัมผัสเริ่มหรือสิ้นสุด และแอปที่เปิดหลังจากนั้นจะเลื่อนที่ 120 Hz ในทุกความเร็ว เมื่อไม่มีอะไรเคลื่อนไหว iOS จะตัดสินใจเอง หน้าจอจึงลดความเร็วและประหยัดพลังงานได้
+
+มีผลจนถึง Respring ครั้งถัดไป เฉพาะจอ ProMotion เท่านั้น</string>
+		<key>Scroll at 120 Hz instead of 80</key>
+		<string>เลื่อนหน้าจอที่ 120 Hz แทน 80</string>
+		<key>120 Hz ProMotion</key>
+		<string>120 Hz ProMotion</string>
+		<key>120 Hz: Not confirmed</key>
+		<string>120 Hz: ยังไม่ยืนยัน</string>
+		<key>Not confirmed</key>
+		<string>ยังไม่ยืนยัน</string>
+		<key>120 Hz: Off</key>
+		<string>120 Hz: ปิด</string>
+		<key>120 Hz: On</key>
+		<string>120 Hz: เปิด</string>
+		<key>Only checked on iOS 27.0.1 (24A446).</key>
+		<string>ตรวจสอบแล้วเฉพาะบน iOS 27.0.1 (24A446)</string>
+		<key>Restore Normal Frame Rate</key>
+		<string>คืนค่าอัตราเฟรมปกติ</string>
+		<key>Stays on after Cyanide closes, until a respring.</key>
+		<string>ยังทำงานหลังปิด Cyanide จนกว่าจะเริ่มการทำงานของ SpringBoard ใหม่</string>
+		<key>Turn it on in the Installer.</key>
+		<string>เปิดใช้ในตัวติดตั้ง</string>
+		<key>Turns off with the next run.</key>
+		<string>จะปิดเมื่อรันครั้งถัดไป</string>
+		<key>Your settings apply with the next run.</key>
+		<string>การตั้งค่าของคุณจะมีผลเมื่อรันครั้งถัดไป</string>
 		<key>12h time</key>
 		<string>เวลาแบบ 12 ชั่วโมง</string>
 		<key>24h time</key>
