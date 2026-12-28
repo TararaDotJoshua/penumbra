@@ -58,50 +58,21 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
 }
 
 + (NSArray<NSDictionary *> *)availableProfiles {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *bundleRoot = [[NSBundle mainBundle] bundlePath];
-    // Xcode synchronized folder groups flatten bundled resources into the app
-    // root, so device_profiles/*.json may land either in a subdirectory or
-    // directly next to the executable. Accept both layouts.
-    NSMutableArray<NSString *> *dirs = [NSMutableArray arrayWithObjects:
-        [bundleRoot stringByAppendingPathComponent:@"device_profiles"],
-        bundleRoot, nil];
-    NSString *nested = [[NSBundle mainBundle] pathForResource:@"device_profiles" ofType:nil];
-    if (nested) [dirs addObject:nested];
-
-    NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
-    NSMutableSet<NSString *> *seen = [NSMutableSet set];
-    for (NSString *dir in dirs) {
-        for (NSString *fn in [fm contentsOfDirectoryAtPath:dir error:nil]) {
-            if (![fn hasSuffix:@".json"]) continue;
-            NSString *stem = [fn stringByDeletingPathExtension].lowercaseString;
-            // In the flattened layout only machine-build.json profile files are
-            // relevant; skip unrelated JSON such as Metadata.appintents.
-            if (![stem containsString:@"-"] || [seen containsObject:stem]) continue;
-            NSString *path = [dir stringByAppendingPathComponent:fn];
-            NSData *data = [NSData dataWithContentsOfFile:path];
-            if (!data) continue;
-            NSDictionary *d = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-            if ([d isKindOfClass:[NSDictionary class]] && d[@"machine"] && d[@"build"]) {
-                [seen addObject:stem];
-                [out addObject:d];
-            }
-        }
-    }
-    return out;
+    NSDictionary *profile = [self matchedProfile];
+    return profile ? @[profile] : @[];
 }
 
 + (nullable NSDictionary *)matchedProfile {
-    NSString *machine = [self machineIdentifier].lowercaseString;
-    NSString *build = [self osBuild].uppercaseString;
-    for (NSDictionary *p in [self availableProfiles]) {
-        NSString *pm = [p[@"machine"] lowercaseString];
-        NSString *pb = [p[@"build"] uppercaseString];
-        if ([pm isEqualToString:machine] && [pb isEqualToString:build]) {
-            return p;
-        }
-    }
-    return nil;
+    if (!terminus_backend_target_supported()) return nil;
+    const char *name = terminus_backend_profile_name();
+    NSString *machine = [self machineIdentifier];
+    NSString *build = [self osBuild];
+    return @{
+        @"machine": machine,
+        @"build": build,
+        @"profile": name ? [NSString stringWithUTF8String:name]
+                         : [NSString stringWithFormat:@"%@-%@", machine, build],
+    };
 }
 
 + (BOOL)isActivated {
