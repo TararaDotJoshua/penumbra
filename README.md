@@ -1,71 +1,60 @@
-# Penumbra
+# umbra-probing
 
-English | [简体中文](README.zh-CN.md)
+Research branch of [Penumbra](https://github.com/TararaDotJoshua/penumbra) for **on-device SPTM probing** on iPhone 16 (`iPhone17,3` / T8140 / A18) running iOS 27.0.1 (`24A446`).
 
-Penumbra is a **semi-jailbreak** for iOS 27.0 – 27.2.1, derived from
-[SemiJB27](https://github.com/mingzi88066/SemiJB27). It combines
-[Terminus](https://github.com/Revealer-team/Terminus) (ANE-based kernel
-read/write) with Cyanide's userland tweak injection, behind a rebuilt one-tap
-UI.
+> **No SPTM bypass is achieved on this branch.** It is a probing/research build, not a release.
 
-- **One tap**: matches the exact device/build profile, resolves KASLR, brings
-  up the ANE kernel primitive and verifies kernel R/W.
-- **After activation**: kernel read/write, userland injection (SpringBoard /
-  app tweaks) and the bundled tool set become available.
-- **Semi-jailbreak**: no SPTM/PPL bypass, no bootstrap, no persistence. A
-  reboot ends the session; tap again to re-activate.
+## Why this branch exists
 
-## Supported devices
+Penumbra `main` (2.0.3 / 2.0.9) removed our SPTM probe and proof code (`6eb0d82`) and replaced the validated `iphone17,3-24a446` profile with an unvalidated candidate / dynamic layout resolver. This branch is cut from `bbd5601` — the last pre-sync snapshot that still contains the probe code, the validated profile, and the Home v3 research console.
 
-Support is tied to an exact device and OS build. This build ships **17
-profiles**, all with kernel read/write capability and on-device validation:
+Branch base: `bbd5601` (pre-2.0.9 tree, old Terminus backend). The general project README lives on `main`.
 
-| Device | Build | iOS |
-| --- | --- | --- |
-| iPhone 11 (`iPhone12,1`) | `24B156` / `24B119` | 27.2.1 / 27.2 |
-| iPhone 11 Pro (`iPhone12,3`) | `24B156` | 27.2.1 |
-| iPhone SE 2 (`iPhone12,8`) | `24A446` / `24B156` | 27.0.1 / 27.2.1 |
-| iPad mini A17 Pro (`iPad16,1`) | `24B156` | 27.2.1 |
-| iPhone 14 Pro Max (`iPhone15,3`) | `24B156` / `24B5089g` | 27.2.1 / 27.2 beta 2 |
-| iPhone 15 Pro (`iPhone16,1`) | `24B156` | 27.2.1 |
-| iPhone 15 Pro Max (`iPhone16,2`) | `24A446` | 27.0.1 |
-| iPhone 16e (`iPhone17,5`) | `24A446` | 27.0.1 |
-| iPhone 17 Pro (`iPhone18,1`) | `24A446` | 27.0.1 |
-| iPhone 17 Pro Max (`iPhone18,2`) | `24B156` | 27.2.1 |
-| iPhone 18 Pro (`iPhone19,2`) | `24A446` | 27.0.1 |
-| iPhone Duo (`iPhone19,4`) | `24A94425` / `24A94232` / `24B91034` | 27.1 / 27.1 / 27.2.1 |
+## What is in this branch
 
-Unknown device/build pairs fail closed before the ANE initialisation.
-iOS 27.3 and later are not supported (the ANE parser bug is fixed there).
+- `Cyanide/kexploit/terminus_bridge.{h,m}` — Terminus KRW bridge plus SPTM probe/proof code:
+  - `terminus_run_sptm_probe()` — read-only Tier-2 probe (`tms_tier2_run`, `tms_alias_probe_run`)
+  - `terminus_run_sptm_proof()` — PAPT/PTE SPTM-bypass proof (not auto-run)
+- `Cyanide/terminus/device_profiles/iphone17,3-24a446.json` — runtime-validated profile (`scratch_base 0xfffffff00b958c00`, four ANE carriers)
+- Home v3 console commits (`90af4e9`, `9209a1e`, `bbd5601`) and `kutils.m` self-`proc` lookup via `allproc`
+- Everything else as of the pre-2.0.9 tree (this branch does **not** include main's dynamic Terminus core or 2.0.9 features)
+
+## Activation and probe flow
+
+`terminus_bridge_run()` → `krw_init()` → `terminus_run_sptm_probe()`.
+
+The bridge deliberately skips the full `KRW_API` probe so the ANE read budget goes to the SPTM probe; the proof is present but not called automatically. Intended for iOS 27.0–27.2.1 with the exact `iphone17,3-24a446` profile; unknown device/build pairs fail closed.
+
+## Known state
+
+- Terminus kernel R/W on this phone/build is **validated** (`KRW_API PROBE PASS`, 2026-12-28; unaligned cross-qword writes and exact restore).
+- A direct write to a user PTE through the PAPT alias **panics** (`ESR 0x9600004f`, L3 permission fault) — page-table aliases are read-only via SPRR class 1. Do not repeat casually.
+- RETYPE prefill/round-trip routes are dead: SPTM zeroes pages retyped into table types (`0x270e0a08` → `bzero`).
+- `IOSurface_map()` is **untested** on this phone.
+- The probes are read-only unless modified. Keep each launch small (~12–15 reads) because ANE resources are limited; a SPTM violation panics and cleanly reboots the phone.
+- Data-only effects (sandbox patch, SpringBoard tweak via RemoteCall) work without an SPTM bypass; they are independent of this probe work.
 
 ## Build
-
-GitHub Actions workflow **Build Penumbra IPA** (`macos-26-intel`) produces an
-unsigned IPA. Local build:
 
 ```sh
 SDK=iphoneos ARCHS=arm64e ./build.sh
 ```
 
-Output: `build/Penumbra-<version>.ipa` (arm64e, unsigned — sign it yourself).
+Output: `build/Penumbra-<version>.ipa` (arm64e, unsigned — sign with your own team). Bundle: `com.sociart.penumbra`.
 
-Bundle identifier: `com.sociart.penumbra` (extension:
-`com.sociart.penumbra.controls`).
+## Next probing targets
 
-## Layout
+- Runtime XNU IOUAT mode (`0xfffffff00b837768 + slide`; expect 1, 2 = disabled)
+- Runtime frame-type `desc+0x34` via kernel-mapped `frame_type_params` (DART gate)
+- Full PAPT alias leaf PTE of a live L3 type-20 table + a type-11 contrast page (SPRR class check)
+- `pmap` field sanity reads (`+0x6c/+0x74/+0x90/+0x94/+0x9c`)
+- Live DeviceTree/IORegistry check (`verify-gmmu-tlbis-at-sync` absent, `issue-gmmu-tlbis-at-retype=1`, `gpu-iouat`/`gpu` boot-arg)
+- Static TTBAT-skip verification in our SPTM; `IOSurface_map` on a normal page first
 
-- `Cyanide/` — the app and tool set (UI: `Cyanide/SemiJB/PenumbraHome.swift`)
-- `Cyanide/terminus/` — embedded Terminus: sources, templates, device profiles
-- `Cyanide/kexploit/` — kernel exploit glue and the Terminus bridge
+**Do not** dereference SPTM's own static VAs (`0xfffffff02709xxxx`) via KRW — they are EL2-only and read garbage there. Use the kernel-mapped pointers (`libsptm_frame_type_params`, `libsptm_frame_table`, `libsptm_papt_ranges`).
 
-## Credits and licence
+## Cautions
 
-Penumbra is built on **[SemiJB27](https://github.com/mingzi88066/SemiJB27)**
-(the iOS 27 semi-jailbreak project that embeds Terminus and Cyanide), which in
-turn builds on:
-
-- [Terminus](https://github.com/Revealer-team/Terminus) — GPL-3.0 (with the
-  Dopamine exception)
-- Cyanide — AGPL-3.0
-
-Penumbra follows the same licences.
+- Stay on iOS 27.0–27.2.1; iOS 27.3 fixes Terminus (ANE parser bug). Back up the phone before probe sessions.
+- Free personal-team provisioning expires; re-sign as needed.
+- Do not commit or publish raw device logs, UDIDs, account details, or the raw `umbra-evidence-raw/` directory.
