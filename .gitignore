@@ -87,8 +87,6 @@ kc_*/
 # Reference checkouts / disassembly dumps (local only)
 cocoatop-ref/
 lara-ref/
-tools/
-docs/
 # Persistent live logs (contain kernel addresses; keep local)
 logs/
 
