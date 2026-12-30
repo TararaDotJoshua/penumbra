@@ -23,7 +23,7 @@
           "version": "2.0.9",
           "buildVersion": "2000009",
           "date": "2026-12-29",
-          "size": 8152730,
+          "size": 4741850,
           "downloadURL": "https://github.com/TararaDotJoshua/penumbra/releases/download/v2.0.9/Penumbra-2.0.9.ipa",
           "localizedDescription": "Penumbra 2.0.9, based on Cyanide-terminus Beta 7 and the rebuilt Terminus core. Adds live tweaks, App Decrypt, Carrier Alias, CarPlay without Siri, Powercuff, Hide Dock Background, Hide Page Dots, Experimental mode and more.",
           "minOSVersion": "27.0"
