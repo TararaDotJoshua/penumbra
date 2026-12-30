@@ -17,71 +17,69 @@
 Penumbra pairs the [Terminus](https://github.com/Revealer-team/Terminus) kernel
 read/write primitive with the
 [Cyanide](https://github.com/kolbicz/Cyanide-terminus) tweak layer. You get
-SpringBoard and live tweaks, App Decrypt, Carrier Alias, CarPlay without Siri,
-Powercuff, file tools and system tools in a native SwiftUI app.
+SpringBoard and live tweaks, Cylinder page effects, App Decrypt, Carrier Alias,
+CarPlay without Siri, Powercuff, file tools and system tools in a native SwiftUI app.
 
-**Current release: 2.0.9**, based on Cyanide-terminus Beta 7 (2.0.9) and the
-rebuilt Terminus core. Read the
-[full 2.0.9 release notes](docs/releases/RELEASE_NOTES_PENUMBRA_2.0.9.md).
+**Current release: 2.0.11**, based on Cyanide-terminus Beta 9 (2.0.11) and the
+Terminus core it ships. Read the
+[full 2.0.11 release notes](docs/releases/RELEASE_NOTES_PENUMBRA_2.0.11.md).
 
 > [!WARNING]
 > Still an early beta. A run can crash or restart your device, and some tools
 > change system files or settings that stay changed until you undo them. Back
 > up first, and use it only on a device you own.
 
-## What's new in 2.0.9
+## What's new in 2.0.11
 
-- **Live tweaks are back on iOS 27:** StatBar, NSBar, NiceBar Lite, Axon Lite,
-  Gravity Lite, Themer, SnowBoard Lite, LiveWP, Stage Strip, QuickLoader and
-  repo tweaks can be enabled again. Penumbra must stay open in the background
-  (Keep Alive), so start with one and turn live tweaks off before you close it.
-- **App Decrypt:** makes a decrypted copy (IPA) of an installed App Store app
-  and shows each step, the progress and the result.
-- **CarPlay without Siri** and **Powercuff** now work on iOS 27. Apply Powercuff
-  on its own; it lasts until you restart.
-- **Carrier Alias:** a new tweak that shows your own names for your carriers on
-  one or two lines.
-- **Home Screen tweaks:** Hide Dock Background, Hide Page Dots, Parallax,
-  AirDrop for Everyone and Remove Update Notice.
-- **Tweak queue:** tap a queued tweak to change its settings, apply a single
-  tweak without clearing the rest, and Cancel no longer looks disabled.
-- **Experimental mode:** try a compatible but unconfirmed device and build
-  straight from the Not Supported screen.
-- **Rebuilt Terminus core:** faster and more reliable runs, kernel layouts
-  worked out at runtime from the exact kernelcache, dynamic RemoteCall layouts,
-  clean SpringBoard handler teardown, and more reliable kernelcache downloads.
-- **More devices:** the iPhone 16 family on 27.2.1, iPhone 15 Pro Max on 27.2
-  and 27.2.1, the iPhone 11 family (preliminary), the iPad Air 5 on iPadOS 27.0
-  and 27.0.1, and file tools on iOS 27.2 betas. iPad Dock works on iOS 27 and
-  Czech (Čeština) is available.
-- **Fixes:** restarts on the iPhone 15 Pro and 15 Pro Max with 27.0.1,
-  Double-Tap to Lock after installing apps, Supervision and MobileGestalt
-  writes, 3-App Limit per-app access, FastLockX Lite on 27.2.1, File Browser
-  starting at `/`, and the iPhone Duo Dock and queue layout.
+This release includes Cyanide-terminus Beta 8 and Beta 9. **If you use live
+tweaks on 2.0.9, please update:** 2.0.9 can heat up or restart your device while
+one runs in the background.
 
-The [What's New list](RELEASE_NOTES_2.0.9.md) is shown in the app and the
-[full notes](docs/releases/RELEASE_NOTES_PENUMBRA_2.0.9.md) list every change.
+- **Cylinder:** 3D effects while you swipe between Home Screen pages, with 71
+  effects you can search, preview and combine.
+- **Hide Home Bar** works on iOS 27, at once and without a respring.
+- **Font Overwrite** is available on iOS 27. A restart always brings Apple's font
+  back.
+- **Home Screen margins** can go below 0 to use more of the screen.
+- **Live tweaks:** no more busy waiting in the background, a faster SnowBoard
+  Lite, icon dragging in Gravity Lite (experimental), and LiveWP should keep
+  playing after you close Penumbra.
+- **iPhone 11 models and iPhone SE (2nd generation):** Powercuff and CarPlay
+  without Siri can be used.
+- **More devices:** all iPhone 12 models on 27.0 and 27.0.1, and many more iPads
+  in Experimental mode.
+- **Safer runs:** on devices without all the values tweaks need, a run stops
+  before it changes anything.
+- **Interface:** the queue opens as a sheet, the Log has colors and a share
+  button, and the Cyanide screens are fully translated into Simplified Chinese.
+
+Several of these are not confirmed on a device yet; the
+[full notes](docs/releases/RELEASE_NOTES_PENUMBRA_2.0.11.md) say which. The
+[What's New list](RELEASE_NOTES_2.0.11.md) is shown in the app, and the
+[2.0.9 notes](docs/releases/RELEASE_NOTES_PENUMBRA_2.0.9.md) cover the previous
+release.
 
 ## What it does and doesn't do
 
 | Works on iOS 27 | Not available |
 | --- | --- |
 | Kernel read/write for the current boot | SPTM/PPL bypass |
-| SpringBoard and live tweaks, such as App Switcher Grid and Gravity Lite | Running unsigned code |
-| App Decrypt, Carrier Alias, CarPlay without Siri and Powercuff | Bootstrap or package manager |
+| SpringBoard and live tweaks, such as Cylinder, Hide Home Bar and Gravity Lite | Running unsigned code |
+| App Decrypt, Carrier Alias, Font Overwrite, CarPlay without Siri and Powercuff | Bootstrap or package manager |
 | Process Viewer, System Info, File Browser and Daemon Manager | Writing to the system volume |
 | OTA update blocking | Force Quit and Location Simulator |
 
 A respring or restart ends the kernel session, and you activate again. Live
-tweaks need Penumbra open in the background (Keep Alive), so turn them off
-before you close it.
+tweaks other than LiveWP need Penumbra open in the background (Keep Alive), so
+turn them off before you close it.
 
 Still turned off or limited on iOS 27, with the reason shown in the app:
 
-- **Live tweaks** on the iPhone 11 family and on iOS 27 beta builds
-- **CarPlay without Siri** and **Powercuff** on the iPhone 11 family
+- **Live tweaks, QuickLoader and repo tweaks** on the iPhone 11 models, iPhone SE
+  (2nd generation) and iPad 9, and live tweaks on iOS 27 beta builds and on the
+  iPhone 13 Pro with 27.0.1
 - **Force Quit** and **Location Simulator**, which need another system process
-- **SpringBoard Tools** and font overwrite, which are not adapted yet
+- **SpringBoard Tools**, which is not adapted yet
 
 ## Compatibility
 
@@ -91,17 +89,16 @@ Version. The [support matrix](SUPPORT-MATRIX.md) lists every device and build.
 
 | Device | iOS | Status |
 | --- | --- | --- |
-| iPhone 16 (`iPhone17,3`) | 27.0.1 (`24A446`) | Tested with Penumbra; profile unchanged in 2.0.9 |
-| iPhone 11 Pro, 12, 12 Pro, 13, 14, 15 Pro Max, 16, 16 Pro, 16 Pro Max, 17, 17 Pro, 17 Pro Max, Air, 18 Pro, 18 Pro Max, iPad Air 5 | as listed in the Beta 7 notes | Tweaks confirmed by upstream in Beta 5 or 6 |
-| iPhone 16 family, iPhone 15 Pro Max, iPhone 11 (27.2) | 27.2 and 27.2.1, depending on the model | Kernel access and tweaks enabled; not all pairs confirmed |
-| Other iPhone 13 to 18 models and iPhone Duo | 27.0 to 27.2.1, depending on the model | Enabled per the support matrix |
-| iPhone 12 mini, 12 Pro Max and other unconfirmed pairs | as listed in the support matrix | Experimental mode only |
-| iPad Air 5 (`iPad13,17`) | 27.0 (`24A437`), 27.0.1 (`24A446`) | Supported |
+| iPhone 16 (`iPhone17,3`) | 27.0.1 (`24A446`) | Tested with Penumbra 2.0.3; 2.0.11 not run on a device yet |
+| iPhone 11 Pro, 12 to 12 Pro Max, 13, 13 Pro Max, 14, 15 Pro, 15 Pro Max, 16, 16 Pro, 16 Pro Max, 17, 17 Pro, 17 Pro Max, Air, 18 Pro, 18 Pro Max, iPad Air 5 (`iPad13,17`) | as listed in the Beta 9 notes | Tweaks confirmed by upstream in Beta 5 to 8 |
+| iPhone 12 models | 27.0 (`24A435`, `24A437`) | Enabled; not confirmed yet |
+| Other iPhone 11 to 18 models and iPhone Duo | 27.0 to 27.2.1, depending on the model | Per the support matrix; some need Experimental mode |
+| iPad 9, 10 and A16, iPad mini 6 and A17 Pro, and several iPad Air and iPad Pro models | exact builds in the support matrix | Experimental mode only; mostly untested |
 | Other iPads | Any | Not supported |
 | iOS 27.3 and later | Any | Not supported; Apple fixed the bug |
 | iOS 17 to 26 | Any | Not supported; the app points you to Cyanide 1.x |
 
-The upstream [Beta 7 notes](docs/releases/RELEASE_NOTES_BETA_7.md#supported-devices)
+The upstream [Beta 9 notes](docs/releases/RELEASE_NOTES_BETA_9.md#supported-devices)
 have the full confirmed-device table.
 
 ## Install
@@ -172,8 +169,10 @@ Penumbra builds on other people's work:
   Penumbra repository, with work by soci-art and others
 
 The [upstream README](docs/upstream/README.md) and the
-[Beta 7 notes](docs/releases/RELEASE_NOTES_BETA_7.md#credits) credit the authors
+[Beta 9 notes](docs/releases/RELEASE_NOTES_BETA_9.md#credits) credit the authors
 of individual tweaks and tools; past credits are in the
+[Beta 8](docs/releases/RELEASE_NOTES_BETA_8.md#credits),
+[Beta 7](docs/releases/RELEASE_NOTES_BETA_7.md#credits),
 [Beta 6](docs/releases/RELEASE_NOTES_BETA_6.md#credits),
 [Beta 5](docs/releases/RELEASE_NOTES_BETA_5.md#credits) and
 [Beta 4](docs/releases/RELEASE_NOTES_BETA_4.md#credits) notes.

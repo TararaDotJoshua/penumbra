@@ -149,7 +149,21 @@ static BOOL RCIsOldKernelVALayout(void) {
         target == KRWDuoRemoteCallTarget24A446Phone14Pro ||
         target == KRWDuoRemoteCallTarget24B156A17 ||
         target == KRWDuoRemoteCallTarget24B5089gA18Pro ||
-        target == KRWDuoRemoteCallTarget24B156A13;
+        target == KRWDuoRemoteCallTarget24B156A13 ||
+        target == KRWDuoRemoteCallTarget24A446iPad12_1 ||
+        target == KRWDuoRemoteCallTarget24B156iPad12_1 ||
+        target == KRWDuoRemoteCallTarget24A437iPad13_1 ||
+        target == KRWDuoRemoteCallTarget24A446iPad13_18 ||
+        target == KRWDuoRemoteCallTarget24B156iPad13_18 ||
+        target == KRWDuoRemoteCallTarget24A446iPad14_1 ||
+        target == KRWDuoRemoteCallTarget24A437iPad15_3 ||
+        target == KRWDuoRemoteCallTarget24A446iPad15_7 ||
+        target == KRWDuoRemoteCallTarget24B119iPad15_7 ||
+        target == KRWDuoRemoteCallTarget24B156iPad15_7 ||
+        target == KRWDuoRemoteCallTarget24A437iPad16_1 ||
+        target == KRWDuoRemoteCallTarget24B115iPhone16_2 ||
+        target == KRWDuoRemoteCallTarget24B115iPhone17_2 ||
+        target == KRWDuoRemoteCallTarget24B119iPad13_1;
 }
 // Upstream derives the VA width from the live kernel base. Prefer that
 // resolved answer; the static target check above remains a fallback for probes
@@ -924,7 +938,25 @@ static void RCDeriveProcTaskOffset(uint64_t proc) {
          target != KRWDuoRemoteCallTarget24A446H18Phone14 &&
          target != KRWDuoRemoteCallTarget24A446Phone15 &&
          target != KRWDuoRemoteCallTarget24A446Phone14Pro &&
-         target != KRWDuoRemoteCallTarget24A446H13Phone13_3) ||
+         target != KRWDuoRemoteCallTarget24A446H13Phone13_3 &&
+         target != KRWDuoRemoteCallTarget24A437iPad13_1 &&
+         target != KRWDuoRemoteCallTarget24A446iPad13_18 &&
+         target != KRWDuoRemoteCallTarget24B156iPad13_18 &&
+         target != KRWDuoRemoteCallTarget24A446iPad13_4 &&
+         target != KRWDuoRemoteCallTarget24A437iPad13_5 &&
+         target != KRWDuoRemoteCallTarget24A446iPad13_6 &&
+         target != KRWDuoRemoteCallTarget24A446iPad13_8 &&
+         target != KRWDuoRemoteCallTarget24A446iPad14_1 &&
+         target != KRWDuoRemoteCallTarget24A437iPad14_3 &&
+         target != KRWDuoRemoteCallTarget24A435iPad14_8 &&
+         target != KRWDuoRemoteCallTarget24A446iPad14_8 &&
+         target != KRWDuoRemoteCallTarget24A437iPad15_3 &&
+         target != KRWDuoRemoteCallTarget24A446iPad15_7 &&
+         target != KRWDuoRemoteCallTarget24B119iPad15_7 &&
+         target != KRWDuoRemoteCallTarget24B156iPad15_7 &&
+         target != KRWDuoRemoteCallTarget24A437iPad16_1 &&
+         target != KRWDuoRemoteCallTarget24B115iPhone16_2 &&
+         target != KRWDuoRemoteCallTarget24B119iPad13_1) ||
         TerminusResolvedProcTaskOffset != 0 || !RCIsKernelPointer(proc)) {
         return;
     }
@@ -8993,9 +9025,11 @@ static BOOL RCExecuteCooperativePACSignerWithJOPHashes(
     NSError **error);
 
 // BEGIN cooperative signer stop
-/* Phases of the cooperative signer thread. It spins between requests, so one
- * that is not stopped uses a whole core until iOS kills the app for it
- * (Cyanide.cpu_resource_fatal reports of 2026-12-26 to 28). */
+/* Phases of the cooperative signer thread. It lives as long as the session, so
+ * between requests it has to sleep: spinning used a whole core until iOS killed
+ * the app in the background for it (over 80% for 60 seconds), and an app killed
+ * with kernel access open restarts the phone. Found by infamouspbj, issue 204;
+ * also the Cyanide.cpu_resource_fatal reports of 2026-12-26 to 28. */
 enum {
     RCDuoCoopReady = 1,
     RCDuoCoopRun = 2,
@@ -9005,6 +9039,23 @@ enum {
     RCDuoCoopPark = 6,
     RCDuoCoopParked = 7,
 };
+
+/*
+ * Sleeps without leaving the thread's own code: a bare thread_switch, for the
+ * reason given below. A request waits for its answer in steps of 10 ms, so a
+ * slice shorter than that costs it nothing.
+ */
+enum { RCDuoCoopIdleMs = 4 };
+__attribute__((always_inline))
+static inline void RCDuoCoopSleep(uint64_t milliseconds) {
+    register uint64_t x0 __asm__("x0") = 0;
+    register uint64_t x1 __asm__("x1") = 2;     /* SWITCH_OPTION_WAIT */
+    register uint64_t x2 __asm__("x2") = milliseconds;
+    register int64_t x16 __asm__("x16") = -61;  /* thread_switch */
+    __asm__ volatile("svc #0x80"
+        : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x16)
+        : : "x17", "cc", "memory");
+}
 
 /*
  * Called by the signer thread while it waits. The thread runs with another
@@ -9035,15 +9086,7 @@ static inline void RCDuoCoopCheckStop(RCDuoCoopPACContext *context) {
     if (phase == RCDuoCoopPark) {
         atomic_store_explicit(&context->phase, RCDuoCoopParked,
                               memory_order_release);
-        for (;;) {
-            register uint64_t x0 __asm__("x0") = 0;
-            register uint64_t x1 __asm__("x1") = 2;     /* SWITCH_OPTION_WAIT */
-            register uint64_t x2 __asm__("x2") = 10000; /* ms */
-            register int64_t x16 __asm__("x16") = -61;  /* thread_switch */
-            __asm__ volatile("svc #0x80"
-                : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x16)
-                : : "x17", "cc", "memory");
-        }
+        for (;;) RCDuoCoopSleep(10000);
     }
 }
 
@@ -9325,7 +9368,7 @@ static void *RCDuoRunningPACProbeThread(void *rawContext) {
     atomic_store_explicit(&context->signedValue, value,
                           memory_order_relaxed);
     atomic_store_explicit(&context->phase, 3, memory_order_release);
-    for (;;) __asm__ volatile("yield");
+    for (;;) RCDuoCoopSleep(10000);
 }
 
 static BOOL RCRunningPACProbe(uint64_t selfTask, uint64_t ropKey,
@@ -9415,7 +9458,7 @@ static void *RCDuoCooperativePACThread(void *rawContext) {
         while (atomic_load_explicit(&context->phase,
                                     memory_order_acquire) != 2) {
             RCDuoCoopCheckStop(context);
-            __asm__ volatile("yield");
+            RCDuoCoopSleep(RCDuoCoopIdleMs);
         }
         uint64_t first = atomic_load_explicit(&context->first,
                                                memory_order_relaxed);
@@ -9451,7 +9494,7 @@ static void *RCDuoCooperativePACThread(void *rawContext) {
         atomic_store_explicit(&context->phase, 3, memory_order_release);
         while (atomic_load_explicit(&context->phase,
                                     memory_order_acquire) == 3)
-            __asm__ volatile("yield");
+            RCDuoCoopSleep(RCDuoCoopIdleMs);
     }
 }
 
@@ -11250,6 +11293,9 @@ static BOOL RCDuoGeneralWriteTarget(
 
 typedef struct {
     BOOL usable;
+    /* After a break in which the run loop returned early: held time at which to
+     * try the next one. 0 = at RCDuoHoldBudgetSeconds, as usual. */
+    double retryAt;
     uint64_t difftimeFn, runLoopFn, runLoopMode;
     /* For the main-queue probe; 0 = not available, only the time counts. */
     uint64_t msgSendFn, operationClass, queueClass;
@@ -11348,15 +11394,19 @@ static BOOL RCDuoGeneralReleaseHold(
 #undef RC_RELEASE_MSG
         gRCDuoHoldLimitActive = YES;
         if (!ok) return NO;
-        release->usable = served;
+        /* A full slice without the main queue running: it is stuck, and more
+         * breaks don't help. A run loop that returned early says nothing about
+         * the queue (UIKit stops it during transitions): let queued calls go on
+         * and try again in a second, up to the hold limit. */
+        release->usable = served || returnedEarly;
+        release->retryAt = served ? 0 : RCDuoHeldSeconds() + 1.0;
         RCLog(logger,
               @"RC DUO GENERAL_RELEASE held_s=%.1f ran_s=%.1f tries=%d probe=%d served=%d",
               held, ran, tries, probing, served);
         /* Not served: the time held keeps counting towards the limit. */
         if (served) gRCDuoHeldSinceNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-        return YES;
     }
-    if (held < RCDuoHoldLimitSeconds) return YES;
+    if (RCDuoHeldSeconds() < RCDuoHoldLimitSeconds) return YES;
     atomic_store(&gRCDuoTargetLoss, KRWDuoSessionLossHeldTooLong);
     if (error) *error = RCError(232, [NSString stringWithFormat:
         @"SpringBoard's main thread was held for %.0f seconds", held]);
@@ -11395,6 +11445,14 @@ static BOOL RCDuoGeneralRunLoop(
             exceptionPort, pending, pendingActive, release->runLoopFn,
             run, 2, NULL, 0, reason, logger, error,
             @"general-session:loop-run");
+}
+
+/* How long the thread may be held before the session loop makes a break. */
+static double RCDuoHoldAllowed(const RCDuoGeneralRelease *release) {
+    if (!release->usable) return RCDuoHoldLimitSeconds;
+    if (release->retryAt <= RCDuoHoldBudgetSeconds) return RCDuoHoldBudgetSeconds;
+    return release->retryAt < RCDuoHoldLimitSeconds ? release->retryAt
+                                                    : RCDuoHoldLimitSeconds;
 }
 
 /*
@@ -11493,8 +11551,7 @@ static BOOL RCDuoGeneralSessionLoop(
         unsigned pumpMs = 0;
 
         pthread_mutex_lock(&gRCDuoGeneral.mutex);
-        const double holdAllowed = release.usable ?
-            RCDuoHoldBudgetSeconds : RCDuoHoldLimitSeconds;
+        const double holdAllowed = RCDuoHoldAllowed(&release);
         double holdLeft = holdAllowed - RCDuoHeldSeconds();
         while (!gRCDuoGeneral.commandPending && !gRCDuoGeneral.stop &&
                holdLeft > 0) {

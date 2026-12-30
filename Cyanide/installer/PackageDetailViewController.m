@@ -5,6 +5,7 @@
 
 #import "PackageDetailViewController.h"
 #import "../Localization/CyanideLanguage.h"
+#import "CYNotice.h"
 #import "CYIconBadge.h"
 #import "PackageQueue.h"
 #import "../LogTextView.h"
@@ -303,7 +304,6 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
     // so suppress the large nav title here — otherwise it duplicates the name
     // and hangs to the far left of the inset-grouped cards. This gives the
     // standard "detail page" look (small centered nav title, big content title).
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.tableHeaderView = [self buildHeaderView];
     [self updateActionButton];
 
@@ -422,17 +422,17 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
     NSMutableArray<NSLayoutConstraint *> *cs = [NSMutableArray array];
     [cs addObjectsFromArray:@[
         [iconView.topAnchor      constraintEqualToAnchor:header.topAnchor constant:16.0],
-        [iconView.centerXAnchor  constraintEqualToAnchor:header.centerXAnchor],
+        [iconView.centerXAnchor  constraintEqualToAnchor:header.safeAreaLayoutGuide.centerXAnchor],
         [iconView.widthAnchor    constraintEqualToConstant:60.0],
         [iconView.heightAnchor   constraintEqualToConstant:54.0],
 
         [nameLabel.topAnchor      constraintEqualToAnchor:iconView.bottomAnchor constant:12.0],
-        [nameLabel.leadingAnchor  constraintEqualToAnchor:header.leadingAnchor constant:16.0],
-        [nameLabel.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-16.0],
+        [nameLabel.leadingAnchor  constraintEqualToAnchor:header.safeAreaLayoutGuide.leadingAnchor constant:16.0],
+        [nameLabel.trailingAnchor constraintEqualToAnchor:header.safeAreaLayoutGuide.trailingAnchor constant:-16.0],
 
         [subLabel.topAnchor       constraintEqualToAnchor:nameLabel.bottomAnchor constant:3.0],
-        [subLabel.leadingAnchor   constraintEqualToAnchor:header.leadingAnchor constant:16.0],
-        [subLabel.trailingAnchor  constraintEqualToAnchor:header.trailingAnchor constant:-16.0],
+        [subLabel.leadingAnchor   constraintEqualToAnchor:header.safeAreaLayoutGuide.leadingAnchor constant:16.0],
+        [subLabel.trailingAnchor  constraintEqualToAnchor:header.safeAreaLayoutGuide.trailingAnchor constant:-16.0],
     ]];
 
     // Anchor the *last* element to the bottom so the header self-sizes. Bumped
@@ -442,7 +442,7 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
     if (badge) {
         [cs addObjectsFromArray:@[
             [badge.topAnchor       constraintEqualToAnchor:subLabel.bottomAnchor constant:12.0],
-            [badge.centerXAnchor   constraintEqualToAnchor:header.centerXAnchor],
+            [badge.centerXAnchor   constraintEqualToAnchor:header.safeAreaLayoutGuide.centerXAnchor],
             [badge.bottomAnchor    constraintEqualToAnchor:header.bottomAnchor constant:-14.0],
         ]];
     } else {
@@ -674,7 +674,7 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
 {
     NSString *msg = [NSString stringWithFormat:
         @"%@ has configurable options. Set them up first so the tweak applies with your preferences on the first activation.",
-        self.package.name];
+        CyanideLocalized(self.package.name)];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Customize Before Activating?"
                                                                    message:msg
                                                             preferredStyle:UIAlertControllerStyleAlert];
@@ -885,12 +885,12 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     if ([self sectionAtIndex:section] == PackageDetailSectionAction) {
-        return @"Settings can be changed before or after activation.";
+        return CyanideLocalized(@"Settings can be changed before or after activation.");
     }
     if ([self sectionAtIndex:section] == PackageDetailSectionRepoOptions) {
-        return self.package.repoTweakUsesQuickLoader
+        return CyanideLocalized(self.package.repoTweakUsesQuickLoader
             ? @"Saved here before install; QuickLoader applies these values when the queued package runs."
-            : @"Saved here before install; Cyanide applies these values through the native package backend.";
+            : @"Saved here before install; Cyanide applies these values through the native package backend.");
     }
     return nil;
 }
@@ -898,49 +898,8 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
     switch ([self sectionAtIndex:indexPath.section]) {
-        case PackageDetailSectionWarning: {
-            UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"WarningCell"];
-            if (!cell) {
-                cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
-                                              reuseIdentifier:@"WarningCell"];
-                cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            }
-            // Wipe any previous subviews from cell reuse before rebuilding.
-            for (UIView *v in [cell.contentView.subviews copy]) [v removeFromSuperview];
-            cell.textLabel.text   = nil;
-            cell.imageView.image  = nil;
-            cell.backgroundColor  = [UIColor.systemRedColor colorWithAlphaComponent:0.14];
-
-            UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"exclamationmark.triangle.fill"]];
-            icon.translatesAutoresizingMaskIntoConstraints = NO;
-            icon.tintColor = UIColor.systemRedColor;
-            icon.preferredSymbolConfiguration =
-                [UIImageSymbolConfiguration configurationWithPointSize:20.0 weight:UIImageSymbolWeightSemibold];
-            [icon setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-            [icon setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-            [cell.contentView addSubview:icon];
-
-            UILabel *label = [[UILabel alloc] init];
-            label.translatesAutoresizingMaskIntoConstraints = NO;
-            label.text = self.package.unstableWarning;
-            label.textColor = UIColor.systemRedColor;
-            label.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
-            label.numberOfLines = 0;
-            [cell.contentView addSubview:label];
-
-            UILayoutGuide *m = cell.contentView.layoutMarginsGuide;
-            [NSLayoutConstraint activateConstraints:@[
-                [icon.leadingAnchor    constraintEqualToAnchor:m.leadingAnchor],
-                [icon.topAnchor        constraintEqualToAnchor:m.topAnchor constant:2.0],
-                [icon.widthAnchor      constraintEqualToConstant:22.0],
-
-                [label.leadingAnchor   constraintEqualToAnchor:icon.trailingAnchor constant:10.0],
-                [label.trailingAnchor  constraintEqualToAnchor:m.trailingAnchor],
-                [label.topAnchor       constraintEqualToAnchor:m.topAnchor],
-                [label.bottomAnchor    constraintEqualToAnchor:m.bottomAnchor],
-            ]];
-            return cell;
-        }
+        case PackageDetailSectionWarning:
+            return CYNoticeCell(CyanideLocalized(self.package.unstableWarning));
         case PackageDetailSectionKnownIssues: {
             UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"KnownIssuesCell"];
             if (!cell) {
@@ -986,7 +945,7 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
             for (NSUInteger i = 0; i < issues.count; i++) {
                 if (i > 0) [body appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n"]];
                 [body appendAttributedString:[[NSAttributedString alloc] initWithString:@"•  " attributes:bulletAttrs]];
-                [body appendAttributedString:[[NSAttributedString alloc] initWithString:issues[i] attributes:textAttrs]];
+                [body appendAttributedString:[[NSAttributedString alloc] initWithString:CyanideLocalized(issues[i]) attributes:textAttrs]];
             }
 
             UILabel *bodyLabel = [[UILabel alloc] init];
@@ -1073,7 +1032,7 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
             ps.lineSpacing = 4.0;
             ps.paragraphSpacing = 12.0;
             descLabel.attributedText = [[NSAttributedString alloc]
-                initWithString:self.package.longDescription ?: @""
+                initWithString:CyanideLocalized(self.package.longDescription) ?: @""
                     attributes:@{
                         NSFontAttributeName: descLabel.font,
                         NSForegroundColorAttributeName: descLabel.textColor,
@@ -1116,8 +1075,8 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
                                               reuseIdentifier:@"ActionCell"];
             }
             cell.textLabel.text = [self isDirectToolPackage]
-                ? [NSString stringWithFormat:@"Open %@", self.package.name]
-                : [NSString stringWithFormat:@"Customize %@", self.package.name];
+                ? [NSString stringWithFormat:CyanideLocalized(@"Open %@"), CyanideLocalized(self.package.name)]
+                : [NSString stringWithFormat:CyanideLocalized(@"Customize %@"), CyanideLocalized(self.package.name)];
             cell.textLabel.textColor = self.view.tintColor;
             cell.textLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
             cell.detailTextLabel.text = [self isDirectToolPackage]

@@ -10,6 +10,7 @@
 #import "TendiesViewController.h"
 #import "SettingsViewController.h"
 #import "tweaks/tendies.h"
+#import "Localization/CyanideLanguage.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static NSString * const kTDCredit =
@@ -24,7 +25,6 @@ typedef NS_ENUM(NSInteger, TDSection) {
 @interface TendiesViewController () <UIDocumentPickerDelegate>
 @property (nonatomic, copy) NSArray<NSDictionary *> *added;
 @property (nonatomic) BOOL busy;
-@property (nonatomic, copy) NSString *status;
 @end
 
 @implementation TendiesViewController
@@ -38,7 +38,6 @@ typedef NS_ENUM(NSInteger, TDSection) {
 - (void)viewDidLoad
 {
     [super viewDidLoad];
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.added = tendies_added();
 }
 
@@ -57,14 +56,15 @@ typedef NS_ENUM(NSInteger, TDSection) {
         me.busy = NO;
         me.added = tendies_added();
         if ([message isEqualToString:kSettingsFullExploitRequiredMessage]) {
-            me.status = kSettingsNoKernelAccessHint;
+            me.problem = kSettingsNoKernelAccessHint;
             [me.tableView reloadData];
             settings_tool_needs_exploit(me, me.tableView, @"Tendies Wallpapers", ^{
                 [weakSelf run:name work:work done:done];
             });
             return;
         }
-        me.status = ok ? message : (message ?: @"It didn't work. Check the log.");
+        if (ok) me.status = message;
+        else me.problem = message ?: @"It didn't work. Check the log.";
         if (done) done(ok, message);
         [me.tableView reloadData];
     });
@@ -97,7 +97,7 @@ typedef NS_ENUM(NSInteger, TDSection) {
         NSString *body = [NSString stringWithFormat:
             @"%lu wallpaper%@ added. Long-press the Lock Screen, tap +, and pick it from the gallery (Collections, or Photos for video wallpapers).%@",
             (unsigned long)count, count == 1 ? @"" : @"s",
-            message.length ? [@"\n\n" stringByAppendingString:message] : @""];
+            message.length ? [@"\n\n" stringByAppendingString:CyanideLocalized(message)] : @""];
         UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Wallpapers Installed" message:body
                                                              preferredStyle:UIAlertControllerStyleAlert];
         [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
@@ -135,16 +135,16 @@ typedef NS_ENUM(NSInteger, TDSection) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
 {
-    return section == TDSectionAdded ? @"Added by Cyanide" : nil;
+    return section == TDSectionAdded ? CyanideLocalized(@"Added by Cyanide") : nil;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     if (section == TDSectionActions) {
-        NSString *help = @"Adds .tendies wallpapers to the Lock Screen wallpaper gallery. PosterBoard restarts afterwards, so the Lock Screen may flash. Install a few at a time: PosterBoard gets slow with many custom wallpapers.";
-        return self.status.length ? [NSString stringWithFormat:@"%@\n\n%@", self.status, help] : help;
+        NSString *help = CyanideLocalized(@"Adds .tendies wallpapers to the Lock Screen wallpaper gallery. PosterBoard restarts afterwards, so the Lock Screen may flash. Install a few at a time: PosterBoard gets slow with many custom wallpapers.");
+        return self.status.length ? [NSString stringWithFormat:@"%@\n\n%@", CyanideLocalized(self.status), help] : help;
     }
-    return self.added.count ? [@"Swipe a wallpaper to remove it.\n\n" stringByAppendingString:kTDCredit] : kTDCredit;
+    return self.added.count ? [CyanideLocalized(@"Swipe a wallpaper to remove it.\n\n") stringByAppendingString:CyanideLocalized(kTDCredit)] : CyanideLocalized(kTDCredit);
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
@@ -153,13 +153,13 @@ typedef NS_ENUM(NSInteger, TDSection) {
     UIListContentConfiguration *c = cell.defaultContentConfiguration;
     if (indexPath.section == TDSectionActions) {
         BOOL import = indexPath.row == 0;
-        c.text = import ? @"Install .tendies Files…" : @"Remove All Added";
+        c.text = CyanideLocalized(import ? @"Install .tendies Files…" : @"Remove All Added");
         c.image = [UIImage systemImageNamed:import ? @"square.and.arrow.down" : @"trash"];
         c.textProperties.color = self.busy ? UIColor.secondaryLabelColor
                                            : (import ? self.view.tintColor : UIColor.systemRedColor);
         c.imageProperties.tintColor = c.textProperties.color;
     } else if (self.added.count == 0) {
-        c.text = @"None yet";
+        c.text = CyanideLocalized(@"None yet");
         c.textProperties.color = UIColor.secondaryLabelColor;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else {

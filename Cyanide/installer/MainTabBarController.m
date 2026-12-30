@@ -6,6 +6,7 @@
 #import "MainTabBarController.h"
 #import "../Localization/CyanideLanguage.h"
 #import "QueuePopupBar.h"
+#import "SideTabBar.h"
 #import "QueueReviewViewController.h"
 #import "InstallProgressViewController.h"
 #import "../LogTextView.h"
@@ -26,6 +27,11 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
 @property (nonatomic, strong) QueuePopupBar *popupBar;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *popupBarConstraints;
 @property (nonatomic, strong) NSLayoutConstraint *popupBarBottomConstraint;
+// iOS 26 and later: holds popupBar, in the same glass as the tab bar.
+@property (nonatomic, strong) UITabAccessory *popupAccessory API_AVAILABLE(ios(26.0));
+// iOS 26 and later: replaces the tab bar and popupBar on a phone in landscape.
+@property (nonatomic, strong) SideTabBar *sideBar API_AVAILABLE(ios(26.0));
+@property (nonatomic, strong) UINavigationController *queueSheet;
 @property (nonatomic, strong) NSTimer *sourcesRefreshTimer;
 // Kept while the Repo sources switch hides it, so turning it back on restores
 // the same tab.
@@ -74,13 +80,17 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
     [self installPackagesAndSourcesTabsIfNeeded];
     [self installToolboxCloseButtonIfNeeded];
 
-    self.popupBar = [[QueuePopupBar alloc] initWithFrame:CGRectZero];
-    self.popupBar.translatesAutoresizingMaskIntoConstraints = NO;
+    if (@available(iOS 26.0, *)) {
+        self.popupBar = [[QueuePopupBar alloc] initForTabAccessory];
+        self.popupAccessory = [[UITabAccessory alloc] initWithContentView:self.popupBar];
+    } else {
+        self.popupBar = [[QueuePopupBar alloc] initWithFrame:CGRectZero];
+        self.popupBar.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.view addSubview:self.popupBar];
+        [self installPopupBarConstraintsIfReady];
+    }
     __weak typeof(self) weakSelf = self;
     self.popupBar.onTap = ^{ [weakSelf showQueueReview]; };
-    [self.view addSubview:self.popupBar];
-
-    [self installPopupBarConstraintsIfReady];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(queueDidChange:)
@@ -120,10 +130,8 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
                                         title:(NSString *)title
                                        symbol:(NSString *)symbol
 {
-    UINavigationController *nav =
-        [[UINavigationController alloc] initWithNavigationBarClass:CYNavigationBar.class toolbarClass:nil];
+    UINavigationController *nav = [[CYNavigationController alloc] init];
     if (root) [nav setViewControllers:@[root]];
-    nav.navigationBar.barStyle = UIBarStyleBlack;
     nav.tabBarItem = [[UITabBarItem alloc] initWithTitle:title
                                                    image:[UIImage systemImageNamed:symbol]
                                                      tag:0];
@@ -147,7 +155,7 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
         host = host.presentedViewController;
 
     InstallProgressViewController *vc = [[InstallProgressViewController alloc] init];
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+    UINavigationController *nav = [[CYNavigationController alloc] initWithRootViewController:vc];
     nav.modalPresentationStyle = UIModalPresentationAutomatic;
     NSInteger count = (NSInteger)keys.count;
     [host presentViewController:nav animated:YES completion:^{
@@ -207,12 +215,110 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
     self.selectedIndex = 0;
 }
 
+#pragma mark - Landscape
+
+- (BOOL)usesSideBar
+{
+    if (@available(iOS 26.0, *)) {
+        return self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
+               self.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
+    }
+    return NO;
+}
+
+- (void)viewWillLayoutSubviews
+{
+    [super viewWillLayoutSubviews];
+    if (@available(iOS 26.0, *)) [self layoutSideBar];
+}
+
+- (void)setSelectedIndex:(NSUInteger)selectedIndex
+{
+    [super setSelectedIndex:selectedIndex];
+    if (@available(iOS 26.0, *)) [self refreshSideBar];
+}
+
+- (void)setSelectedViewController:(UIViewController *)selectedViewController
+{
+    [super setSelectedViewController:selectedViewController];
+    if (@available(iOS 26.0, *)) [self refreshSideBar];
+}
+
+- (void)layoutSideBar API_AVAILABLE(ios(26.0))
+{
+    BOOL side = [self usesSideBar];
+    if (!side && !self.sideBar) return;
+    if (!self.sideBar) {
+        self.sideBar = [[SideTabBar alloc] init];
+        self.sideBar.hidden = YES;
+        __weak typeof(self) weakSelf = self;
+        self.sideBar.onSelect = ^(NSUInteger index) { [weakSelf selectFromSideBar:index]; };
+        self.sideBar.onQueueTap = ^{ [weakSelf showQueueReview]; };
+        [self.view addSubview:self.sideBar];
+    }
+    BOOL changed = self.sideBar.hidden == side;
+    if (changed) {
+        self.sideBar.hidden = !side;
+        self.tabBarHidden = side;
+        [self refreshChildInsetsAnimated:NO];
+    }
+
+    UIEdgeInsets insets = UIEdgeInsetsZero;
+    if (side) {
+        // Landscape left has the camera at the right, landscape right at the left.
+        BOOL onLeft = self.view.window.windowScene.effectiveGeometry.interfaceOrientation == UIInterfaceOrientationLandscapeLeft;
+        if (changed || CGRectGetHeight(self.sideBar.frame) != CGRectGetHeight(self.view.bounds)) {
+            // The phone's turn is an animation, with a layout or two before the
+            // last one: be in place first, then fade in.
+            [UIView performWithoutAnimation:^{
+                [self refreshSideBar];
+                [self.sideBar placeInBounds:self.view.bounds onLeft:onLeft];
+                [self.sideBar layoutIfNeeded];
+                self.sideBar.alpha = 0.0;
+            }];
+            self.sideBar.alpha = 1.0;
+        } else {
+            [self.sideBar placeInBounds:self.view.bounds onLeft:onLeft];
+        }
+        UIEdgeInsets safe = self.view.safeAreaInsets;
+        if (onLeft) insets.left = MAX(0.0, SideTabBar.occupiedWidth - safe.left);
+        else insets.right = MAX(0.0, SideTabBar.occupiedWidth - safe.right);
+    }
+    for (UIViewController *tab in self.viewControllers)
+        if (!UIEdgeInsetsEqualToEdgeInsets(tab.additionalSafeAreaInsets, insets)) tab.additionalSafeAreaInsets = insets;
+}
+
+- (void)refreshSideBar API_AVAILABLE(ios(26.0))
+{
+    if (!self.sideBar || self.sideBar.hidden) return;
+    [self.sideBar showItems:[self.viewControllers valueForKey:@"tabBarItem"] selectedIndex:self.selectedIndex];
+}
+
+// Tapping the tab that is open goes back to its first screen, and there to the
+// top, as in the tab bar.
+- (void)selectFromSideBar:(NSUInteger)index
+{
+    if (index >= self.viewControllers.count) return;
+    if (index != self.selectedIndex) {
+        self.selectedIndex = index;
+        return;
+    }
+    UINavigationController *tab = self.viewControllers[index];
+    if (![tab isKindOfClass:UINavigationController.class]) return;
+    if (tab.viewControllers.count > 1) {
+        [tab popToRootViewControllerAnimated:YES];
+        return;
+    }
+    UIScrollView *content = CYMainScrollView(tab.topViewController);
+    [content setContentOffset:CGPointMake(content.contentOffset.x, -content.adjustedContentInset.top) animated:YES];
+}
+
 - (void)viewDidLayoutSubviews
 {
     [super viewDidLayoutSubviews];
     [self installPopupBarConstraintsIfReady];
     [self updatePopupBarBottomOffset];
-    [self.view bringSubviewToFront:self.popupBar];
+    if (self.popupBar.superview == self.view) [self.view bringSubviewToFront:self.popupBar];
 }
 
 - (void)dealloc
@@ -232,6 +338,7 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
 
 - (void)installPopupBarConstraintsIfReady
 {
+    if (@available(iOS 26.0, *)) return;
     if (self.popupBarConstraints.count > 0) return;
 
     self.popupBarBottomConstraint =
@@ -285,6 +392,8 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
 {
     [super setViewControllers:viewControllers animated:animated];
     [self refreshChildInsetsAnimated:NO];
+    if (@available(iOS 26.0, *)) [self refreshSideBar];
+    [self.viewIfLoaded setNeedsLayout];
 }
 
 #pragma mark - Popup inset propagation
@@ -299,16 +408,38 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
 - (void)queueDidChange:(NSNotification *)note
 {
     [self updatePopupBarBottomOffset];
-    [self.view bringSubviewToFront:self.popupBar];
+    if (self.popupBar.superview == self.view) [self.view bringSubviewToFront:self.popupBar];
+    if (!self.queueSheet.presentingViewController &&
+        (![self queueSheetIsRunning] ||
+         ([note.name isEqualToString:kSettingsActionsDidCompleteNotification] && !settings_run_in_flight()))) {
+        self.queueSheet = nil;
+    }
     [self refreshChildInsetsAnimated:YES];
     if ([note.name isEqualToString:kSettingsActionsDidCompleteNotification]) {
         [self updateSourcesBadge];
+        // The bar looks at the queue once more then, too.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self refreshChildInsetsAnimated:YES];
+        });
     }
 }
 
 - (void)refreshChildInsetsAnimated:(BOOL)animated
 {
-    BOOL visible = !self.popupBar.suppressed && [PackageQueue sharedQueue].pendingCount > 0;
+    // A run whose sheet was closed can be opened again from there.
+    BOOL running = [self queueSheetIsRunning];
+    NSInteger count = [PackageQueue sharedQueue].pendingCount;
+    BOOL visible = !self.popupBar.suppressed && (count > 0 || running);
+    self.popupBar.running = running;
+    if (@available(iOS 26.0, *)) {
+        BOOL side = [self usesSideBar];
+        [self.sideBar showQueueCount:visible && side ? count : 0 running:visible && side && running animated:animated];
+        visible = visible && !side;
+        // The system makes room for an accessory itself.
+        if (!self.popupAccessory || visible == (self.bottomAccessory != nil)) return;
+        [self setBottomAccessory:visible ? self.popupAccessory : nil animated:animated];
+        return;
+    }
     UIEdgeInsets insets = UIEdgeInsetsZero;
     if (visible) {
         insets.bottom = kPopupHeight + kPopupGap + kPopupPadding;
@@ -406,21 +537,40 @@ static NSString * const kSourcesLastRefreshKey = @"RepoTweaksLastRefreshTimestam
             break;
         }
     }
+    if (@available(iOS 26.0, *)) [self refreshSideBar];
 }
 
+// The bar opens into a sheet with the queue, and the run goes on in that sheet.
+// Closed during a run, the same sheet comes back.
 - (void)showQueueReview
 {
-    UIViewController *selected = self.selectedViewController;
-    UINavigationController *nav = [selected isKindOfClass:UINavigationController.class]
-        ? (UINavigationController *)selected
-        : selected.navigationController;
-    if (!nav) return;
+    if (self.presentedViewController) return;
+    if (![self queueSheetIsRunning]) {
+        UINavigationController *sheet =
+            [[CYNavigationController alloc] init];
+        sheet.viewControllers = @[[[QueueReviewViewController alloc] init]];
+        sheet.modalPresentationStyle = UIModalPresentationPageSheet;
+        if (@available(iOS 18.0, *)) {
+            __weak typeof(self) weakSelf = self;
+            sheet.preferredTransition = [UIViewControllerTransition zoomWithOptions:nil
+                sourceViewProvider:^UIView *(UIZoomTransitionSourceViewProviderContext *context) {
+                    UIView *bar = weakSelf.popupBar;
+                    if (@available(iOS 26.0, *)) {
+                        if ([weakSelf usesSideBar]) bar = weakSelf.sideBar.queueBubble;
+                    }
+                    return bar.window && !bar.hidden ? bar : nil;
+                }];
+        }
+        self.queueSheet = sheet;
+    }
+    [self presentViewController:self.queueSheet animated:YES completion:nil];
+}
 
-    // Don't re-push if it's already on top.
-    if ([nav.topViewController isKindOfClass:QueueReviewViewController.class]) return;
-
-    QueueReviewViewController *review = [[QueueReviewViewController alloc] init];
-    [nav pushViewController:review animated:YES];
+- (BOOL)queueSheetIsRunning
+{
+    UIViewController *top = self.queueSheet.topViewController;
+    return [top isKindOfClass:InstallProgressViewController.class] &&
+           !((InstallProgressViewController *)top).completed;
 }
 
 @end

@@ -286,7 +286,6 @@ static const NSUInteger kPLMaxDataEditBytes = 64 * 1024;
 {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.systemBackgroundColor;
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     PLType t = pl_type_of(self.value);
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
     // Large Data: show (and allow editing of) at most 64 KB as hex. Building
@@ -321,7 +320,7 @@ static const NSUInteger kPLMaxDataEditBytes = 64 * 1024;
         self.textView.smartDashesType = UITextSmartDashesTypeNo;
         if (t == PLTypeInteger || t == PLTypeReal) self.textView.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         self.textView.text = t == PLTypeData
-                           ? (bigData ? [NSString stringWithFormat:@"%@\n\n… first %lu of %lu bytes shown; too large to edit here.",
+                           ? (bigData ? [NSString stringWithFormat:CyanideLocalized(@"%@\n\n… first %lu of %lu bytes shown; too large to edit here."),
                                          pl_hex(self.value, kPLMaxDataEditBytes),
                                          (unsigned long)kPLMaxDataEditBytes, (unsigned long)[(NSData *)self.value length]]
                                       : pl_hex(self.value, NSUIntegerMax))
@@ -329,7 +328,7 @@ static const NSUInteger kPLMaxDataEditBytes = 64 * 1024;
         self.textView.translatesAutoresizingMaskIntoConstraints = NO;
         [self.view addSubview:self.textView];
         [NSLayoutConstraint activateConstraints:@[
-            [self.textView.topAnchor constraintEqualToAnchor:g.topAnchor],
+            [self.textView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
             [self.textView.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
             [self.textView.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:8],
             [self.textView.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-8],
@@ -444,12 +443,11 @@ static const NSUInteger kPLMaxDataEditBytes = 64 * 1024;
 - (void)viewDidLoad
 {
     [super viewDidLoad];
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     if (self.isRoot) {
         NSString *fmt = self.doc.format == NSPropertyListBinaryFormat_v1_0 ? @"binary"
                       : self.doc.format == NSPropertyListXMLFormat_v1_0 ? @"XML" : @"OpenStep";
-        self.navigationItem.prompt = [NSString stringWithFormat:@"%@ (%@ plist%@)", self.doc.path, fmt,
-                                      self.doc.readOnly ? @", read as root" : @""];
+        self.navigationItem.prompt = [NSString stringWithFormat:CyanideLocalized(@"%@ (%@ plist%@)"), self.doc.path, fmt,
+                                      self.doc.readOnly ? CyanideLocalized(@", read as root") : @""];
     }
     UISearchController *sc = [[UISearchController alloc] initWithSearchResultsController:nil];
     sc.searchResultsUpdater = self;
@@ -517,7 +515,7 @@ static const NSUInteger kPLMaxDataEditBytes = 64 * 1024;
 
 - (NSString *)labelForRow:(id)row
 {
-    return self.isDict ? [row description] : [NSString stringWithFormat:@"Item %@", row];
+    return self.isDict ? [row description] : [NSString stringWithFormat:CyanideLocalized(@"Item %@"), row];
 }
 
 // Every model mutation goes through here (or checks it first): a value
@@ -717,7 +715,7 @@ static const NSUInteger kPLMaxDataEditBytes = 64 * 1024;
                 [self setBusy:NO];
                 if (!ok) {
                     // Keep the edits rather than pretend they were discarded.
-                    [self showMessage:[NSString stringWithFormat:@"%@ Your changes are kept.", message ?: @""]
+                    [self showMessage:[NSString stringWithFormat:CyanideLocalized(@"%@ Your changes are kept."), CyanideLocalized(message) ?: @""]
                                 title:@"Couldn't Revert"];
                     return;
                 }
@@ -928,7 +926,7 @@ static const NSUInteger kPLMaxDataEditBytes = 64 * 1024;
     if (!self.writable || !self.rows.count) return nil;
     id row = self.rows[indexPath.row];
     UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
-                                                                      title:@"Delete"
+                                                                      title:CyanideLocalized(@"Delete")
                                                                     handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
         [self deleteRow:row];
         done(YES);

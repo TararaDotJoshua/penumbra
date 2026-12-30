@@ -39,7 +39,7 @@ class LiveSessionPumpTests(unittest.TestCase):
 
     def test_live_keys_are_open_only_with_a_pumpable_local_session(self):
         fn = body(self.avail, "NSString *ios27_unavailable_key(NSString *enabledKey)")
-        self.assertIn("if (!TerminusDuoLiveSessionSupported())", fn)
+        self.assertIn("if (ios27_live_tweaks_removed() || !TerminusDuoLiveSessionSupported())", fn)
         for key in (
             "kSettingsStatBarEnabled",
             "kSettingsNSBarEnabled",
@@ -54,9 +54,24 @@ class LiveSessionPumpTests(unittest.TestCase):
             "kSettingsRepoTweaksEnabled",
         ):
             self.assertIn(key, fn)
-        self.assertLess(fn.index("if (!TerminusDuoLiveSessionSupported())"),
+        self.assertLess(fn.index("if (ios27_live_tweaks_removed() || !TerminusDuoLiveSessionSupported())"),
                         fn.index("map[key] = kLive"))
         self.assertIn("TerminusDuoLiveSessionSupported", self.avail)
+
+    def test_a13_devices_do_not_list_live_tweaks_or_sources(self):
+        fn = body(self.avail, "BOOL ios27_live_tweaks_removed(void)")
+        self.assertIn("ios27_applies()", fn)
+        self.assertIn("CPUFAMILY_ARM_LIGHTNING_THUNDER", fn)
+        # Only live tweaks: what is off for another reason stays listed.
+        for name in ("key(NSString *enabledKey)", "section(NSInteger settingsSection)"):
+            self.assertIn("isEqualToString:kLive]", body(self.avail, "BOOL ios27_removed_" + name))
+        catalog = body((CY / "installer/PackageCatalog.m").read_text(), "+ (NSArray<Package *> *)allPackages\n")
+        self.assertIn("ios27_removed_key(p.enabledKey) || ios27_removed_section(p.settingsSection)", catalog)
+        settings = (CY / "SettingsViewController.m").read_text()
+        self.assertIn("if (ios27_removed_section(sec)) continue;",
+                      body(settings, "- (NSArray<NSDictionary *> *)filterBundles:"))
+        self.assertIn("if (ios27_live_tweaks_removed()) return false;",
+                      body((CY / "tweaks/RepoTweaks.m").read_text(), "bool repotweaks_sources_enabled(void)"))
 
     def test_capability_requires_a_local_duo_session_that_can_pump(self):
         self.assertIn("BOOL TerminusDuoLiveSessionSupported(void);", self.selftest_h)
@@ -174,6 +189,36 @@ int main(void) {
                     gRCDuoHeldSinceNs = pumpEnd;
                 else
                     pumpEarly++;""", session)
+
+    def test_js_tweaks_hold_session_only_with_active_timers(self):
+        ql_h = (CY / "tweaks/QuickLoader.h").read_text()
+        rt_h = (CY / "tweaks/RepoTweaks.h").read_text()
+        self.assertIn("bool quickloader_has_active_timers(void);", ql_h)
+        self.assertIn("void quickloader_request_stop(void);", ql_h)
+        self.assertIn("bool repotweaks_has_active_timers(void);", rt_h)
+        self.assertIn("void repotweaks_request_stop(void);", rt_h)
+
+        entries = body(
+            self.settings,
+            "static void settings_each_springboard_cleanup_entry(",
+        )
+        self.assertIn(
+            '{ kSettingsQuickLoaderEnabled, "QuickLoader", '
+            "settings_request_quickloader_stop, settings_stop_quickloader_registered, "
+            "NULL, settings_quickloader_running, NO, NO },",
+            entries,
+        )
+        self.assertIn(
+            '{ kSettingsRepoTweaksEnabled, "RepoTweaks", '
+            "settings_request_repotweaks_stop, settings_stop_repotweaks_registered, "
+            "NULL, settings_repotweaks_running, NO, NO },",
+            entries,
+        )
+
+        bg = body(self.settings, "void settings_application_did_enter_background(void)")
+        live_block = bg[bg.index("BOOL anyLiveLoopNeeded"):bg.index("if (anyLiveLoopNeeded)")]
+        self.assertIn("settings_quickloader_running()", live_block)
+        self.assertIn("settings_repotweaks_running()", live_block)
 
 
 if __name__ == "__main__":

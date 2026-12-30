@@ -8,6 +8,8 @@
 #import "utils/file_access.h"
 #import "kexploit/terminus_backend.h"
 #import "installer/MainTabBarController.h"
+#import "installer/CYNotice.h"
+#import "Localization/CyanideLanguage.h"
 #import <fts.h>
 #import <sys/mount.h>
 #import <sys/stat.h>
@@ -202,6 +204,7 @@ static NSArray<SIApp *> *si_scan_apps(void)
 @property (nonatomic) BOOL terminusSwitchShown;   // manifest profile outside the allowlist
 @property (nonatomic, copy) NSArray<NSArray<NSString *> *> *batteryRows;
 @property (nonatomic, copy) NSString *batteryStatus;
+@property (nonatomic) BOOL batteryFailed;   // batteryStatus says why there are no values
 @property (nonatomic, copy) NSArray<NSArray<NSString *> *> *storageRows;
 @property (nonatomic, copy) NSArray<SIApp *> *apps;
 @property (nonatomic, copy) NSString *appsStatus;
@@ -248,7 +251,6 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     [super viewDidLoad];
     self.title = @"System Info";
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.refreshControl = [UIRefreshControl new];
     [self.refreshControl addTarget:self action:@selector(pullToRefresh) forControlEvents:UIControlEventValueChanged];
     self.appsStatus = @"Tap to calculate";
@@ -398,6 +400,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     if (charging != nil || external != nil)
         [rows addObject:@[ @"Power", charging.boolValue ? @"Charging" : external.boolValue ? @"Connected, not charging" : @"On battery" ]];
     self.batteryRows = rows;
+    self.batteryFailed = !rows.count;
     self.batteryStatus = [source isEqualToString:kSettingsBatterySourceLog]
         ? @"Charge and power are current. The other values are the latest entry in iOS's battery log."
         : rows.count ? [NSString stringWithFormat:@"Read from AppleSmartBattery in %@.", source]
@@ -408,6 +411,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     if (self.readingBattery) return;
     self.readingBattery = YES;
+    self.batteryFailed = NO;
     if (!self.batteryRows.count) self.batteryStatus = @"Reading…";
     [self.tableView reloadData];
     __weak typeof(self) weakSelf = self;
@@ -418,6 +422,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
         if (battery) {
             [me applyBattery:battery source:source];
         } else {
+            me.batteryFailed = YES;
             me.batteryRows = nil;   // never show an old reading as current
             BOOL needsRun = [message isEqualToString:kSettingsFullExploitRequiredMessage];
             me.batteryStatus = needsRun
@@ -499,12 +504,12 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
 {
     switch ((SISection)section) {
-        case SISectionDevice:  return @"Device";
-        case SISectionTerminus: return @"Terminus";
-        case SISectionKernel:  return @"Kernel Access";
-        case SISectionBattery: return @"Battery";
-        case SISectionStorage: return @"Storage";
-        case SISectionApps:    return self.apps.count ? [NSString stringWithFormat:@"%lu Apps", (unsigned long)self.apps.count] : @"Apps";
+        case SISectionDevice:  return CyanideLocalized(@"Device");
+        case SISectionTerminus: return CyanideLocalized(@"Terminus");
+        case SISectionKernel:  return CyanideLocalized(@"Kernel Access");
+        case SISectionBattery: return CyanideLocalized(@"Battery");
+        case SISectionStorage: return CyanideLocalized(@"Storage");
+        case SISectionApps:    return CyanideLocalized(self.apps.count ? [NSString stringWithFormat:@"%lu Apps", (unsigned long)self.apps.count] : @"Apps");
         default: return nil;
     }
 }
@@ -513,20 +518,20 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     if (section == SISectionTerminus) {
         if (terminus_backend_file_tools_only())
-            return @"This iOS beta gives kernel access and tools that change files only. Tweaks don't work there yet.";
+            return CyanideLocalized(@"This iOS beta gives kernel access and tools that change files only. Tweaks don't work there yet.");
         if (!self.terminusSwitchShown)
-            return @"Cyanide runs on exact iOS 27.0 to 27.2.1 device and build pairs with a kernel profile.";
-        return terminus_backend_experimental_imported()
+            return CyanideLocalized(@"Cyanide runs on exact iOS 27.0 to 27.2.1 device and build pairs with a kernel profile.");
+        return CyanideLocalized(terminus_backend_experimental_imported()
             ? @"Experimental mode runs Cyanide with offsets from the ios-offsets-db project that have "
                "not been tested on a phone yet. It may fail or restart the phone. Please send the log either way."
             : @"Experimental mode runs Cyanide with an untested kernel profile for this device and build. "
-               "It may fail or restart the phone. Please send the log either way.";
+               "It may fail or restart the phone. Please send the log either way.");
     }
-    if (section == SISectionBattery) return self.batteryStatus;
+    if (section == SISectionBattery && !self.batteryFailed) return CyanideLocalized(self.batteryStatus);
     if (section == SISectionApps)
-        return @"Installed apps only, app bundle plus data container. Shared App Group data and system apps are not "
+        return CyanideLocalized(@"Installed apps only, app bundle plus data container. Shared App Group data and system apps are not "
                @"included, so iOS Settings can show larger numbers. “≥” marks an app whose folders couldn't all be read. "
-               @"Pull down to recalculate.";
+               @"Pull down to recalculate.");
     return nil;
 }
 
@@ -536,7 +541,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
         case SISectionDevice:  return (NSInteger)self.deviceRows.count;
         case SISectionTerminus: return (NSInteger)self.terminusRows.count + (self.terminusSwitchShown ? 1 : 0);
         case SISectionKernel:  return (NSInteger)self.kernelRows.count;
-        case SISectionBattery: return (NSInteger)self.batteryRows.count + (self.batteryRows.count ? 0 : 1);
+        case SISectionBattery: return (NSInteger)self.batteryRows.count + (self.batteryRows.count ? 0 : self.batteryFailed ? 2 : 1);
         case SISectionStorage: return (NSInteger)self.storageRows.count;
         case SISectionApps:    return (NSInteger)self.apps.count + (self.appsStatus ? 1 : 0);
         default: return 0;
@@ -549,10 +554,10 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"value"];
     UIListContentConfiguration *c = [UIListContentConfiguration valueCellConfiguration];
     if (row[0].length) {
-        c.text = row[0];
-        c.secondaryText = row[1];
+        c.text = CyanideLocalized(row[0]);
+        c.secondaryText = CyanideLocalized(row[1]);
     } else {
-        c.text = row[1];   // a full-width note
+        c.text = CyanideLocalized(row[1]);   // a full-width note
         c.textProperties.color = UIColor.secondaryLabelColor;
         c.textProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     }
@@ -568,7 +573,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     UITableViewCell *cell = [self.tableView dequeueReusableCellWithIdentifier:@"action"];
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"action"];
     UIListContentConfiguration *c = cell.defaultContentConfiguration;
-    c.text = text;
+    c.text = CyanideLocalized(text);
     c.textProperties.color = busy ? UIColor.secondaryLabelColor : self.view.tintColor;
     c.textProperties.numberOfLines = 0;
     cell.contentConfiguration = c;
@@ -615,13 +620,13 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     toggle.on = NO;   // re-set below if confirmed
     const char *identifier = terminus_backend_experimental_identifier();
     const char *source = terminus_backend_experimental_imported()
-        ? " from the ios-offsets-db project"
+        ? CyanideLocalized(@" from the ios-offsets-db project").UTF8String
         : "";
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Enable Experimental mode?"
         message:[NSString stringWithFormat:
-            @"Cyanide has a kernel profile for this device and build (%s)%s, "
+            CyanideLocalized(@"Cyanide has a kernel profile for this device and build (%s)%s, "
              "but it has not been tested on a phone yet. A run may fail or restart the "
-             "phone. Please send the log either way. You can turn this off here at any time.",
+             "phone. Please send the log either way. You can turn this off here at any time."),
             identifier ? identifier : "?", source]
         preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
@@ -646,8 +651,10 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
         case SISectionStorage: return [self valueCell:self.storageRows[row]];
         case SISectionBattery:
             if (self.batteryRows.count) return [self valueCell:self.batteryRows[row]];
+            if (row == 1) return CYNoticeCell(CyanideLocalized(self.batteryStatus));
             return [self actionCell:self.readingBattery ? @"Reading battery…" : @"Read Battery Info" busy:self.readingBattery];
         case SISectionApps: {
+            if (self.appsStatus && row == 0 && !self.scanningApps) return CYNoticeCell(CyanideLocalized(self.appsStatus));
             if (self.appsStatus && row == 0) return [self actionCell:self.appsStatus busy:self.scanningApps];
             SIApp *app = self.apps[row - (self.appsStatus ? 1 : 0)];
             UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"app"];
@@ -659,8 +666,8 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
             c.imageProperties.tintColor = UIColor.tertiaryLabelColor;
             c.text = app.name;
             c.textProperties.numberOfLines = 1;
-            c.secondaryText = [NSString stringWithFormat:@"App %@ · Data %@%@", si_bytes(app.appBytes), si_bytes(app.dataBytes),
-                               app.incomplete ? @" · partly unreadable" : @""];
+            c.secondaryText = [NSString stringWithFormat:CyanideLocalized(@"App %@ · Data %@%@"), si_bytes(app.appBytes), si_bytes(app.dataBytes),
+                               app.incomplete ? CyanideLocalized(@" · partly unreadable") : @""];
             c.secondaryTextProperties.color = UIColor.secondaryLabelColor;
             c.secondaryTextProperties.numberOfLines = 1;
             cell.contentConfiguration = c;

@@ -40,4 +40,4 @@ body:
     attributes:
       label: Anything else?
       description: Optional. Add Penumbra version, logs (remove anything private first), screenshots, install method, or whether it worked before.
-      placeholder: "Penumbra 2.0.9, installed with AltStore. Log/screenshot here..."
+      placeholder: "Penumbra 2.0.11, installed with AltStore. Log/screenshot here..."

@@ -197,11 +197,6 @@ static UIColor *category_color(NSString *cat)
     NSDictionary *repo = sources_repo_for_url(self.repoURL);
     NSString *name = sources_string_or_empty(repo[@"repoName"]);
     self.title = name.length ? name : @"Source";
-    // Big title on the drill-down too, aligned with the root's inset. The jump
-    // that used to happen here is fixed in CYNavigationBar: the leading margin is
-    // now constant across root and pushed screens, so the large title keeps its
-    // 20pt padding through the push instead of snapping left.
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 68.0;
 }
@@ -233,7 +228,7 @@ static UIColor *category_color(NSString *cat)
     NSString *version = sources_string_or_empty(tweak[@"version"]);
     NSString *desc = sources_string_or_empty(tweak[@"description"]);
     NSString *unsupportedReason = sources_unsupported_reason(self.repoURL, tweak);
-    NSString *compatibility = unsupportedReason.length ? unsupportedReason : repotweaks_compatibility_note(tweak);
+    NSString *compatibility = CyanideLocalized(unsupportedReason.length ? unsupportedReason : repotweaks_compatibility_note(tweak));
     Package *pkg = sources_package_for_tweak(self.repoURL, tweak);
     BOOL installed = pkg.isInstalled;
     BOOL disabledForInstall = unsupportedReason.length > 0 && !installed;
@@ -242,9 +237,9 @@ static UIColor *category_color(NSString *cat)
         config.textProperties.color = UIColor.secondaryLabelColor;
     }
     if (installed && unsupportedReason.length && desc.length) {
-        config.secondaryText = [NSString stringWithFormat:@"Installed, unsupported here · %@ · %@", unsupportedReason, desc];
+        config.secondaryText = [NSString stringWithFormat:CyanideLocalized(@"Installed, unsupported here · %@ · %@"), CyanideLocalized(unsupportedReason), desc];
     } else if (installed && unsupportedReason.length) {
-        config.secondaryText = [NSString stringWithFormat:@"Installed, unsupported here · %@", unsupportedReason];
+        config.secondaryText = [NSString stringWithFormat:CyanideLocalized(@"Installed, unsupported here · %@"), CyanideLocalized(unsupportedReason)];
     } else if (version.length && compatibility.length && desc.length) {
         config.secondaryText = [NSString stringWithFormat:@"v%@ · %@ · %@", version, compatibility, desc];
     } else if (version.length && compatibility.length) {
@@ -351,8 +346,7 @@ static UIColor *category_color(NSString *cat)
     [super viewDidLoad];
     self.title = @"Sources";
     self.navigationItem.title = @"Sources";
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
-    self.navigationController.navigationBar.prefersLargeTitles = YES;
+    CYUseTabTitle(self);
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 72.0;
 
@@ -468,8 +462,7 @@ static UIColor *category_color(NSString *cat)
 {
     JSTweakDocsViewController *docs = [[JSTweakDocsViewController alloc] init];
     docs.docsMode = mode;
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:docs];
-    nav.navigationBar.barStyle = UIBarStyleBlack;
+    UINavigationController *nav = [[CYNavigationController alloc] initWithRootViewController:docs];
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
     [self presentViewController:nav animated:YES completion:nil];
 }
@@ -491,7 +484,7 @@ static UIColor *category_color(NSString *cat)
     config.imageProperties.reservedLayoutSize = CGSizeMake(32.0, 32.0);
     config.imageProperties.maximumSize = CGSizeMake(32.0, 32.0);
     config.imageToTextPadding = 12.0;
-    config.text = cat;
+    config.text = CyanideLocalized(cat);
     config.textProperties.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
     config.secondaryText = CyanideLocalized([NSString stringWithFormat:@"%lu package%@",
                                              (unsigned long)count, count == 1 ? @"" : @"s"]);
@@ -529,12 +522,12 @@ static UIColor *category_color(NSString *cat)
 
     if (row == 0) {
         config.image = CYIconBadgeImage(@"hammer.fill", UIColor.systemOrangeColor, 32.0);
-        config.text = @"Build Your Own JS Tweak";
-        config.secondaryText = @"Write scripts, declare parameters, use the RemoteCall API";
+        config.text = CyanideLocalized(@"Build Your Own JS Tweak");
+        config.secondaryText = CyanideLocalized(@"Write scripts, declare parameters, use the RemoteCall API");
     } else {
         config.image = CYIconBadgeImage(@"server.rack", UIColor.systemIndigoColor, 32.0);
-        config.text = @"Set Up a Tweak Repository";
-        config.secondaryText = @"Host a JSON feed on GitHub Pages or any HTTPS server";
+        config.text = CyanideLocalized(@"Set Up a Tweak Repository");
+        config.secondaryText = CyanideLocalized(@"Host a JSON feed on GitHub Pages or any HTTPS server");
     }
 
     cell.contentConfiguration = config;
@@ -629,8 +622,8 @@ static UIColor *category_color(NSString *cat)
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     if (section == SourcesSectionRepos) {
-        if (self.urls.count == 0) return @"No sources added yet. Tap + to add an HTTPS RepoTweaks JSON URL.";
-        return @"Swipe left to remove a source.";
+        if (self.urls.count == 0) return CyanideLocalized(@"No sources added yet. Tap + to add an HTTPS RepoTweaks JSON URL.");
+        return CyanideLocalized(@"Swipe left to remove a source.");
     }
     return nil;
 }
@@ -699,7 +692,7 @@ static UIColor *category_color(NSString *cat)
     config.imageProperties.reservedLayoutSize = CGSizeMake(32.0, 32.0);
     config.imageProperties.maximumSize = CGSizeMake(32.0, 32.0);
     config.imageToTextPadding = 12.0;
-    config.text = repoName.length ? repoName : @"Unknown Source";
+    config.text = repoName.length ? repoName : CyanideLocalized(@"Unknown Source");
     config.textProperties.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
 
     NSUInteger updates = sources_update_count_for_url(url);
