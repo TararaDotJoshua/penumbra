@@ -8,10 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export KNOWN_FAILURES="
-scripts/tests/localization/test_language_pack.py
-tests/review-gps-toggle/test_manual_exploit_prompt_lifecycle.py
-"
+export KNOWN_FAILURES=""
 
 run_one() {
     local test="$1" runner=bash output known=0

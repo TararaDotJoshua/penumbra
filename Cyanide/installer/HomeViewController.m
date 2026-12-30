@@ -12,6 +12,15 @@
 #import "../tweaks/RepoTweaks.h"
 #import "../tweaks/remote_objc.h"
 #import "../LogTextView.h"
+#import <sys/sysctl.h>
+
+static NSString *home_sysctl_string(const char *name)
+{
+    char value[128] = {0};
+    size_t size = sizeof(value) - 1;
+    if (sysctlbyname(name, value, &size, NULL, 0) != 0 || !value[0]) return nil;
+    return [NSString stringWithUTF8String:value];
+}
 
 static NSString * const kGitHubIssuesURL = @"https://github.com/kolbicz/Cyanide-terminus/issues";
 static NSString * const kGitHubRepoURL   = @"https://github.com/kolbicz/Cyanide-terminus";
@@ -107,9 +116,26 @@ static const BOOL kHomeToolsAvailable = NO;
 - (void)viewDidAppear:(BOOL)animated
 {
     [super viewDidAppear:animated];
-    // One prompt per appearance: the pe_v3 offer waits until the Fastest
-    // offer (if any) has been answered.
-    if (![self offerFastestApplySpeedIfNeeded]) [self offerPeV3IfNeeded];
+    if ([self showBetaNoticeIfNeeded]) return;
+    [self offerFastestApplySpeedIfNeeded];
+}
+
+// Once per iOS build: what works on an iOS 27 beta.
+- (BOOL)showBetaNoticeIfNeeded
+{
+    static NSString * const kShownKey = @"IOSBetaNoticeShownFor";
+    NSString *notice = settings_ios_beta_notice();
+    if (!notice || self.presentedViewController) return NO;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSString *version = NSProcessInfo.processInfo.operatingSystemVersionString;
+    if ([[d stringForKey:kShownKey] isEqualToString:version]) return NO;
+    [d setObject:version forKey:kShownKey];
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"iOS Beta"
+                                                                message:notice
+                                                         preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
+    return YES;
 }
 
 // One-time migration: "Fastest" is now the default apply speed, but an existing
@@ -134,57 +160,17 @@ static const BOOL kHomeToolsAvailable = NO;
     [ac addAction:[UIAlertAction actionWithTitle:@"Not Now"
                                            style:UIAlertActionStyleCancel
                                          handler:^(UIAlertAction *_) {
-        [weakSelf offerPeV3AfterDismissal];
+
     }]];
     [ac addAction:[UIAlertAction actionWithTitle:@"Switch to Fastest"
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *_) {
         [d setInteger:2 forKey:kSettingsRemoteSettleMode];
         r_settle_set_mode(2);
-        [weakSelf offerPeV3AfterDismissal];
+
     }]];
     [self presentViewController:ac animated:YES completion:nil];
     return YES;
-}
-
-// An alert action's handler runs while that alert is still being dismissed;
-// present the next one on the following main-queue turn.
-- (void)offerPeV3AfterDismissal
-{
-    __weak typeof(self) weakSelf = self;
-    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf offerPeV3IfNeeded]; });
-}
-
-// One-time offer on A18 / A18 Pro / M4 devices: switch the A18 exploit path to
-// pe_v3, which on our test data has caused fewer reboots (aperture panics)
-// than the other paths. Asked once per install, whatever the answer; users
-// already on pe_v3 are never asked. Takes effect on the next fresh chain run
-// (a parked/recovered session skips the exploit entirely).
-- (void)offerPeV3IfNeeded
-{
-    static NSString * const kAskedKey = @"A18PeV3SwitchAsked";
-    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    if (!settings_device_is_a18_family()) return;
-    if ([d boolForKey:kAskedKey]) return;
-    if ([d integerForKey:kSettingsA18ExploitPath] == 2) return; // already pe_v3 (stored 2)
-    if (self.presentedViewController) return;   // try again on the next appearance
-
-    [d setBool:YES forKey:kAskedKey];
-
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Try the pe_v3 exploit path?"
-                         message:@"This version adds pe_v3, a newer exploit method for A18 / M4 devices. It probably causes fewer reboots: it stops early instead of reading memory that is likely to panic the device, and retries cleanly instead.\n\nSwitch to pe_v3? You can change this any time in Settings → Launch Options → A18 exploit path."
-                  preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Keep Current" style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Switch to pe_v3"
-                                           style:UIAlertActionStyleDefault
-                                         handler:^(UIAlertAction *_) {
-        [d setInteger:2 forKey:kSettingsA18ExploitPath];
-        [d synchronize];
-        log_user("[KRW] A18 exploit path set to pe_v3 from the launch prompt. Takes effect on "
-                 "the next fresh chain run.\n");
-    }]];
-    [self presentViewController:ac animated:YES completion:nil];
 }
 
 #pragma mark - Hero
@@ -241,6 +227,21 @@ static const BOOL kHomeToolsAvailable = NO;
     sub.numberOfLines = 0;
     [hero addSubview:sub];
 
+    UIDevice *device = UIDevice.currentDevice;
+    NSString *model = home_sysctl_string("hw.machine") ?: device.model;
+    NSString *os = device.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"iPadOS" : @"iOS";
+    NSString *build = home_sysctl_string("kern.osversion");
+    UILabel *deviceInfo = [[UILabel alloc] init];
+    deviceInfo.translatesAutoresizingMaskIntoConstraints = NO;
+    deviceInfo.text = build.length
+        ? [NSString stringWithFormat:@"%@ · %@ %@ (%@)", model, os, device.systemVersion, build]
+        : [NSString stringWithFormat:@"%@ · %@ %@", model, os, device.systemVersion];
+    deviceInfo.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
+    deviceInfo.textColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+    deviceInfo.textAlignment = NSTextAlignmentCenter;
+    deviceInfo.numberOfLines = 0;
+    [hero addSubview:deviceInfo];
+
     [NSLayoutConstraint activateConstraints:@[
         [icon.centerXAnchor  constraintEqualToAnchor:hero.centerXAnchor],
         [icon.topAnchor      constraintEqualToAnchor:hero.topAnchor constant:20.0],
@@ -254,7 +255,10 @@ static const BOOL kHomeToolsAvailable = NO;
         [sub.leadingAnchor  constraintEqualToAnchor:hero.leadingAnchor constant:16.0],
         [sub.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-16.0],
         [sub.topAnchor      constraintEqualToAnchor:tagline.bottomAnchor constant:4.0],
-        [sub.bottomAnchor   constraintEqualToAnchor:hero.bottomAnchor constant:-18.0],
+        [deviceInfo.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor constant:16.0],
+        [deviceInfo.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-16.0],
+        [deviceInfo.topAnchor constraintEqualToAnchor:sub.bottomAnchor constant:6.0],
+        [deviceInfo.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor constant:-18.0],
     ]];
 
     self.heroGrad = grad;

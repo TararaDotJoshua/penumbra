@@ -14,7 +14,6 @@ NS_ASSUME_NONNULL_BEGIN
 // Penumbra: close handler when this tab UI is shown as the legacy toolbox
 // inside the SwiftUI presenter. Adds a Done button to each tab root.
 @property (nonatomic, copy, nullable) void (^onCloseToolbox)(void);
-- (void)showRefreshBanner;
 // Suppresses/restores the queue popup bar (used by pushed full-screen views
 // such as the Process Viewer so the banner doesn't float above them).
 - (void)setPopupBarSuppressed:(BOOL)suppressed;

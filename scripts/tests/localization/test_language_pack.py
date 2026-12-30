@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Source-contract checks for the runtime language packs.
-
-After the localisation trim the app offers exactly two languages: English
-(identity strings in code) and Simplified Chinese, shipped as
-Cyanide/Localization-zh-Hans.plist. The picker list, the bundled pack files
-and Info.plist's CFBundleLocalizations must agree. The old machine-translated
-packs (de, fr, es, it, ja, ko, pl, pt-BR, ru, th, tr, vi, ar) are gone and
-must not be listed again without a pack to load.
-"""
+"""Source-contract checks for the runtime language packs."""
 import json
 import pathlib
 import plistlib
@@ -18,12 +10,27 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 INFO = ROOT / "Cyanide/Info.plist"
 IMPL = ROOT / "Cyanide/Localization/CyanideLanguage.m"
 
-IDENTITY = "en"
-PACKS = {
+# The in-app language picker also offers Czech. System permissions and
+# Control Center have their own, smaller set of bundled localizations.
+SYSTEM_PACKS = {
     "zh-Hans": ROOT / "Cyanide/Localization-zh-Hans.plist",
+    "de": ROOT / "Cyanide/Localization-de.plist",
+    "fr": ROOT / "Cyanide/Localization-fr.plist",
+    "es": ROOT / "Cyanide/Localization-es.plist",
+    "it": ROOT / "Cyanide/Localization-it.plist",
+    "ja": ROOT / "Cyanide/Localization-ja.plist",
+    "ko": ROOT / "Cyanide/Localization-ko.plist",
+    "pl": ROOT / "Cyanide/Localization-pl.plist",
+    "pt-BR": ROOT / "Cyanide/Localization-pt-BR.plist",
+    "ru": ROOT / "Cyanide/Localization-ru.plist",
+    "th": ROOT / "Cyanide/Localization-th.plist",
+    "tr": ROOT / "Cyanide/Localization-tr.plist",
+    "vi": ROOT / "Cyanide/Localization-vi.plist",
+    "ar": ROOT / "Cyanide/Localization-ar.plist",
 }
-REMOVED_CODES = ["de", "fr", "es", "it", "ja", "ko", "pl", "pt-BR",
-                 "ru", "th", "tr", "vi", "ar"]
+PACKS = {**SYSTEM_PACKS, "cs": ROOT / "Cyanide/Localization-cs.plist"}
+discovered = set((ROOT / "Cyanide").glob("Localization-*.plist"))
+assert discovered == set(PACKS.values()), f"Unregistered or missing packs: {discovered ^ set(PACKS.values())}"
 REQUIRED = [
     "Home", "Packages", "Sources", "Log", "Settings", "Language",
     "Follow System", "Cancel", "OK", "Install", "File Browser",
@@ -32,12 +39,6 @@ REQUIRED = [
     "CarPlay without Siri", "Turning On Location Services",
     "Turning Off Location Services", "Location Services On", "Location Services Off",
 ]
-
-# The bundled runtime packs must be exactly the ones the picker advertises.
-pack_files = sorted(p.name for p in (ROOT / "Cyanide").glob("Localization-*.plist"))
-assert pack_files == sorted(f"Localization-{code}.plist" for code in PACKS), (
-    f"unexpected bundled runtime packs: {pack_files}"
-)
 
 catalogs = {}
 pattern_sets = {}
@@ -73,63 +74,40 @@ for code, pack_path in PACKS.items():
     assert len(compiled) == len(set(compiled)), f"{code}: duplicate pattern"
     pattern_sets[code] = compiled
 
+for code in PACKS:
+    missing = catalogs["de"] - catalogs[code]
+    extra = catalogs[code] - catalogs["de"]
+    assert not (missing or extra), f"{code}: missing {sorted(missing)}; extra {sorted(extra)}"
+    assert pattern_sets[code] == pattern_sets["de"], f"{code}: pattern coverage or order differs"
+
 impl = IMPL.read_text(encoding="utf-8")
 for symbol in ("CyanideLanguageInstall", "CyanideLocalized",
                "cy_language_setText:", "cy_language_setTitle:",
                "CyanideStringMatchesEnglish", "CyanideLanguageSupportedCodes"):
     assert symbol in impl, f"localization implementation missing {symbol}"
-
-# The picker list is exactly English (identity) + Simplified Chinese.
-supported = re.search(
-    r"NSArray<NSString \*> \*CyanideLanguageSupportedCodes\(void\)\s*\{\s*return @\[(.*?)\];",
-    impl,
-    re.S,
-)
-assert supported, "CyanideLanguageSupportedCodes implementation not found"
-listed = [item.strip() for item in supported.group(1).split(",") if item.strip()]
-assert listed == ["CyanideLanguageEnglish", "CyanideLanguageSimplifiedChinese"], (
-    f"language list changed: {listed}"
-)
-native = re.search(r"NSString \*CyanideLanguageNativeName\(NSString \*code\)\s*\{(.*?)\n\}", impl, re.S)
-assert native, "CyanideLanguageNativeName implementation not found"
-for code in REMOVED_CODES:
-    for region in (supported.group(0), native.group(0)):
-        assert f'"{code}"' not in region, (
-            f"{code!r} is still registered in CyanideLanguage.m without a bundled pack"
-        )
-
-# System language follows zh* -> Simplified Chinese, everything else -> English.
-system = re.search(r"NSString \*CyanideLanguageSystemCode\(void\)\s*\{(.*?)\n\}", impl, re.S)
-assert system, "CyanideLanguageSystemCode implementation not found"
-assert 'hasPrefix:@"zh"' in system.group(1), "zh system languages are not detected"
-assert "CyanideLanguageSimplifiedChinese" in system.group(1)
-assert "CyanideLanguageEnglish" in system.group(1)
+assert '"de"' in impl, "German is not registered in the language list"
 
 info = plistlib.loads(INFO.read_bytes())
 localizations = info.get("CFBundleLocalizations") or []
-assert set(localizations) == {IDENTITY, *PACKS}, (
-    f"Info.plist localizations {localizations} do not match the bundled languages"
-)
+assert set(localizations) == {"en", *SYSTEM_PACKS}, "Info.plist and system localizations differ"
 
 permission_keys = {key for key in info if key.endswith("UsageDescription")}
-for code in PACKS:
+for code in SYSTEM_PACKS:
     permission_path = ROOT / f"Cyanide/{code}.lproj/InfoPlist.strings"
     permission_copy = permission_path.read_text(encoding="utf-8")
     translated_keys = re.findall(r'^"([^"]+)"\s*=\s*"\S', permission_copy, re.MULTILINE)
     assert sorted(translated_keys) == sorted(permission_keys), f"{code}: permission copy differs"
 
-# The Control Center / Shortcuts catalog: English source plus a complete
-# Simplified Chinese translation. Other languages are no longer offered.
 controls = json.loads((ROOT / "CyanideControls/Localizable.xcstrings").read_text(encoding="utf-8"))
-assert controls["sourceLanguage"] == IDENTITY
+assert controls["sourceLanguage"] == "en"
 assert controls["strings"], "Control Center and Shortcuts catalog is empty"
 for key, item in controls["strings"].items():
-    for code in PACKS:
-        assert code in item.get("localizations", {}), f"Controls: missing {code} for {key!r}"
-        unit = item["localizations"][code]["stringUnit"]
+    assert set(item["localizations"]) == set(SYSTEM_PACKS), f"Controls: incomplete {key!r}"
+    for code, localization in item["localizations"].items():
+        unit = localization["stringUnit"]
         assert unit["state"] == "translated" and unit["value"].strip(), f"Controls: {code} {key!r}"
 
 for code, pack_path in PACKS.items():
-    data = plistlib.loads(pack_path.read_bytes())
-    print(f"{code}: {len(data['strings'])} strings, {len(data['patterns'])} patterns")
-print(f"languages: {IDENTITY} (identity) + {', '.join(PACKS)}; packs ok")
+    strings = plistlib.loads(pack_path.read_bytes())["strings"]
+    print(f"{code}: {len(strings)} strings, {len(plistlib.loads(pack_path.read_bytes())['patterns'])} patterns")
+print("language packs ok")

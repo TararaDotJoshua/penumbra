@@ -134,6 +134,7 @@ static const NSInteger kSecQuickLoader      = SectionQuickLoader;
 static const NSInteger kSecRepoTweaks       = SectionRepoTweaks;
 static const NSInteger kSecCarPlay          = SectionCarPlay;
 static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
+static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -201,7 +202,7 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
         Package *sbc = [[Package alloc] initWithIdentifier:@"com.darksword.sbcustomizer"
                                            name:@"SBCustomizer"
                                shortDescription:@"Custom dock, grid, app placement, and page counts"
-                                longDescription:@"Customizes the dock icon count and the home screen icon grid (columns and rows). It can move a selected app into a newly available Dock slot, optionally hide icon labels, and apply separate icon capacities to the first and remaining Home Screen pages.\n\nThe Watusi WhatsApp duplicate is selected by default for the optional Dock move; enter another app's bundle identifier in Settings to change it."
+                                longDescription:@"Customizes the dock icon count and the home screen icon grid (columns and rows; on iPad also separately for landscape). It can move a selected app into a newly available Dock slot, optionally hide icon labels, and apply separate icon capacities to the first and remaining Home Screen pages.\n\nThe Watusi WhatsApp duplicate is selected by default for the optional Dock move; enter another app's bundle identifier in Settings to change it."
                                         version:@"1.1"
                                          author:@"zeroxjf / Kolbicz"
                                        category:@"Home Screen"
@@ -398,6 +399,20 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
                                           isNew:YES];
         autoClose.settingsSection = kSecSwitcherAutoClose;
 
+        Package *carrierAlias = [[Package alloc] initWithIdentifier:@"com.darksword.carrier-alias"
+                                           name:@"Carrier Alias"
+                               shortDescription:@"Your own names for your carriers"
+                                longDescription:@"Shows any name you like in place of your carrier's, wherever SpringBoard shows it. Works with one or two lines.\n\nA name follows the carrier itself, not the SIM slot, so it stays right when eSIMs trade places. Only the label changes: carrier selection, signal and service are untouched.\n\nSet the names in the tweak's settings. The first run finds your carriers, or type a carrier's name as the status bar shows it. Keep Cyanide open and the screen on until the run finishes. Applied in memory: a respring undoes it until the next Cyanide run."
+                                        version:@"1.0"
+                                         author:@"vishalvinjapuri"
+                                       category:@"SpringBoard"
+                                     symbolName:@"simcard.2"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsCarrierAliasEnabled
+                                          isNew:YES];
+
+        carrierAlias.settingsSection = kSecCarrierAlias;
+
         Package *quickLoader = [[Package alloc] initWithIdentifier:@"com.darksword.quickloader"
                                            name:@"QuickLoader"
                                shortDescription:@"Executes custom .js code"
@@ -441,7 +456,7 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
                                           isNew:NO];
 
         // One-shot tweaks are not packages: they write a file or setting once and
-        // have nothing to keep applied, so they live only in Settings › Tweaks
+        // have nothing to keep applied, so they live only in Settings › One-Time Changes
         // (Lock Screen Duration, Automation Banners, Passcode Style, OTA Updates,
         // Watch Pairing, Call Recording Sound, Hide Home Bar).
         list = @[
@@ -488,6 +503,30 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
                                      symbolName:@"circle.slash"
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsDSHideNewAppDots
+                                          isNew:YES],
+
+            [[Package alloc] initWithIdentifier:@"com.darksword.hide-dock-background"
+                                           name:@"Hide Dock Background"
+                               shortDescription:@"No glass or blur behind the Dock icons"
+                                longDescription:@"Hides the bar behind the Dock icons, so they sit directly on the wallpaper. The icons and their layout stay as they are. Turn it off to bring the bar back; a respring also does."
+                                        version:version
+                                         author:@"kolbicz"
+                                       category:@"SpringBoard"
+                                     symbolName:@"dock.rectangle"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsDSHideDockBackground
+                                          isNew:YES],
+
+            [[Package alloc] initWithIdentifier:@"com.darksword.hide-page-dots"
+                                           name:@"Hide Page Dots"
+                               shortDescription:@"No page dots on the Home Screen"
+                                longDescription:@"Hides the row of dots above the Dock that shows which Home Screen page you are on. The Search button, if you use it, stays. Tapping or swiping where the dots were still works, for example to move quickly through your pages. Dots inside folders stay. Turn it off to bring the dots back; a respring also does."
+                                        version:version
+                                         author:@"kolbicz"
+                                       category:@"SpringBoard"
+                                     symbolName:@"ellipsis"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsDSHidePageDots
                                           isNew:YES],
 
             [[Package alloc] initWithIdentifier:@"com.darksword.zero-wake-animation"
@@ -557,6 +596,7 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
             appSwitcherGrid,
             floatingDock,
             lockedPreviews,
+            carrierAlias,
             autoClose,
             carPlayWithoutSiri,
             quickLoader,

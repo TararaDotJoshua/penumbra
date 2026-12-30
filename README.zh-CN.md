@@ -10,7 +10,10 @@
 
 Penumbra 把 [Terminus](https://github.com/Revealer-team/Terminus) 的内核读写原语与
 [Cyanide](https://github.com/kolbicz/Cyanide-terminus) 的插件层结合起来，在原生
-SwiftUI 应用中提供 SpringBoard 插件、文件工具和系统工具。
+SwiftUI 应用中提供 SpringBoard 与实时插件、App Decrypt、Carrier Alias、
+CarPlay without Siri、Powercuff，以及文件工具和系统工具。
+
+基于 Cyanide-terminus Beta 7（2.0.9）与重建后的 Terminus 内核核心。
 
 > [!WARNING]
 > 运行时可能导致设备崩溃或重启，部分工具修改的系统文件在重启后仍然有效。
@@ -21,19 +24,20 @@ SwiftUI 应用中提供 SpringBoard 插件、文件工具和系统工具。
 | iOS 27 上可用 | 不提供 |
 | --- | --- |
 | 当前启动期间的内核读写 | 绕过 SPTM/PPL |
-| 一次性 SpringBoard 插件，例如 App Switcher Grid | 运行未签名代码 |
-| Process Viewer、System Info、File Browser | bootstrap 或包管理器 |
-| 屏蔽 OTA 更新 | 写入系统分区 |
+| SpringBoard 插件与实时插件，例如 App Switcher Grid 和 Gravity Lite | 运行未签名代码 |
+| App Decrypt、Carrier Alias、CarPlay without Siri、Powercuff | bootstrap 或包管理器 |
+| Process Viewer、System Info、File Browser、Daemon Manager | 写入系统分区 |
+| 屏蔽 OTA 更新 | Force Quit 和 Location Simulator |
 
-注销（respring）或重启后会话结束，需要重新激活。
+注销（respring）或重启后内核会话结束，需要重新激活。实时插件需要 Penumbra
+在后台保持运行（Keep Alive），关闭前请先关掉实时插件。
 
-以下功能在 iOS 27 上可见但已禁用，应用内会显示原因：
+以下功能在 iOS 27 上仍不可用或受限，应用内会显示原因：
 
-- **实时插件：** StatBar、NSBar、NiceBar Lite、Axon Lite、Gravity Lite、Themer、
-  SnowBoard Lite、LiveWP、Dynamic Stage Lite、FastLockX Lite、QuickLoader、RepoTweaks
-- **需要其他系统进程的功能：** Force Quit、Location Simulator、Powercuff、
-  CarPlay without Siri、JIT Enabler、App Decrypt
-- **尚未适配：** iPad Dock、SpringBoard Tools
+- **实时插件**：iPhone 11 系列和 iOS 27 beta 构建上不可用
+- **CarPlay without Siri** 和 **Powercuff**：iPhone 11 系列上不可用
+- **Force Quit** 和 **Location Simulator**：需要其他系统进程
+- **SpringBoard Tools** 和字体覆盖：尚未适配
 
 ## 兼容性
 
@@ -42,12 +46,12 @@ iOS 版本查看 build。
 
 | 设备 | iOS | 状态 |
 | --- | --- | --- |
-| iPhone 16（`iPhone17,3`） | 27.0.1（`24A446`） | 已用 Penumbra 测试 |
-| 其他 iPhone 13 至 18 机型、iPhone Duo | 27.0 至 27.2.1，因机型而异 | 以上游为准，见 [Beta 4 机型列表](docs/releases/RELEASE_NOTES_BETA_4.md#supported-iphones-on-ios-27) |
-| iPhone 11 系列、iPhone SE（第 2 代） | 27.2、27.2.1 | 插件暂不可用，部分文件工具可能可用 |
-| iPhone 12 系列 | 所有版本 | 内核访问失败，已关闭 |
-| iPad | 所有版本 | 不支持 |
-| 所有设备 | 27.3 及以上 | 不支持，Apple 已修复漏洞 |
+| iPhone 16（`iPhone17,3`） | 27.0.1（`24A446`） | 已用 Penumbra 测试；2.0.9 中 profile 未变 |
+| iPhone 11 Pro、12、12 Pro、13、14、15 Pro Max、16 系列、17 系列与 Air、18 Pro 与 18 Pro Max、iPad Air 5 | 因机型而异 | 上游在 Beta 5 或 6 中确认插件可用；见 [Beta 7 说明](docs/releases/RELEASE_NOTES_BETA_7.md#supported-devices) 和[支持矩阵](SUPPORT-MATRIX.md) |
+| 其他 iPhone 13 至 18 机型和 iPhone Duo | 27.0 至 27.2.1，因机型而异 | 按支持矩阵启用；未确认的组合见[实验模式](docs/releases/RELEASE_NOTES_BETA_6.md#experimental-mode) |
+| iPhone 12 mini、12 Pro Max 及其他未确认组合 | 见支持矩阵 | 仅实验模式 |
+| 除 iPad Air 5（`iPad13,17`）以外的 iPad | 所有版本 | 不支持 |
+| iOS 27.3 及以上、iOS 17 至 26 | 所有设备 | 不支持；旧版 iOS 会提示改用 Cyanide 1.x |
 
 ## 安装
 
@@ -90,6 +94,9 @@ cd penumbra
 - [Mariaax/penumbra](https://github.com/Mariaax/penumbra)：上游 Penumbra 仓库，包含 soci-art 等人的工作
 
 各插件和工具的作者见[上游 README](docs/upstream/README.md) 和
+[Beta 7 说明](docs/releases/RELEASE_NOTES_BETA_7.md#credits)；
+往期致谢见 [Beta 6](docs/releases/RELEASE_NOTES_BETA_6.md#credits)、
+[Beta 5](docs/releases/RELEASE_NOTES_BETA_5.md#credits) 和
 [Beta 4 说明](docs/releases/RELEASE_NOTES_BETA_4.md#credits)。
 
 ## 许可证

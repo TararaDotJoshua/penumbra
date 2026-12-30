@@ -4,7 +4,7 @@
 //
 
 #import "PenumbraManager.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/terminus_backend.h"
 #import "../SettingsViewController.h"
 #import <UIKit/UIKit.h>
@@ -76,7 +76,7 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
 }
 
 + (BOOL)isActivated {
-    return terminus_backend_is_active() || kexploit_krw_peek_live();
+    return terminus_backend_is_active() || kernel_session_peek_live();
 }
 
 + (NSString *)statusReport {
@@ -161,13 +161,13 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
         }
 
         if (progress) progress([@"[*] " stringByAppendingString:PenumbraT(@"Starting Terminus kernel access...", @"初始化 Terminus ANE 内核读写原语...")]);
-        int rc = kexploit_opa334();
+        int rc = kernel_session_start();
         if (rc != 0) {
             if (progress) progress([@"[-] " stringByAppendingString:PenumbraT(@"Kernel initialization failed.", @"内核链初始化失败。")]);
             finish(NO, PenumbraT(@"Terminus initialization failed. Check the log or restart the device.", @"Terminus 初始化失败，请查看日志确认 KASLR / ANE 阶段。"));
             return;
         }
-        if (!kexploit_krw_ready()) {
+        if (!kernel_session_ready()) {
             if (progress) progress([@"[-] " stringByAppendingString:PenumbraT(@"Kernel read/write verification failed.", @"内核 R/W 验证失败。")]);
             finish(NO, PenumbraT(@"Kernel read/write session did not verify.", @"KRW 会话未通过校验。"));
             return;
@@ -179,7 +179,7 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
 
 + (void)deactivate {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        kexploit_terminal_cleanup();
+        kernel_session_shutdown();
         terminus_backend_shutdown();
     });
 }

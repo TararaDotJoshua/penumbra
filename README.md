@@ -17,7 +17,10 @@
 Penumbra pairs the [Terminus](https://github.com/Revealer-team/Terminus) kernel
 read/write primitive with the
 [Cyanide](https://github.com/kolbicz/Cyanide-terminus) tweak layer. You get
-SpringBoard tweaks, file tools and system tools in a native SwiftUI app.
+SpringBoard and live tweaks, App Decrypt, Carrier Alias, CarPlay without Siri,
+Powercuff, file tools and system tools in a native SwiftUI app.
+
+Based on Cyanide-terminus Beta 7 (2.0.9) and the rebuilt Terminus core.
 
 > [!WARNING]
 > A run can crash or restart your device, and some tools change system files
@@ -29,20 +32,21 @@ SpringBoard tweaks, file tools and system tools in a native SwiftUI app.
 | Works on iOS 27 | Not available |
 | --- | --- |
 | Kernel read/write for the current boot | SPTM/PPL bypass |
-| One-shot SpringBoard tweaks, such as App Switcher Grid | Running unsigned code |
-| Process Viewer, System Info and File Browser | Bootstrap or package manager |
-| OTA update blocking | Writing to the system volume |
+| SpringBoard and live tweaks, such as App Switcher Grid and Gravity Lite | Running unsigned code |
+| App Decrypt, Carrier Alias, CarPlay without Siri and Powercuff | Bootstrap or package manager |
+| Process Viewer, System Info, File Browser and Daemon Manager | Writing to the system volume |
+| OTA update blocking | Force Quit and Location Simulator |
 
-A respring or restart ends the session, and you activate again.
+A respring or restart ends the kernel session, and you activate again. Live
+tweaks need Penumbra open in the background (Keep Alive), so turn them off
+before you close it.
 
-Some features are visible but turned off on iOS 27, and the app shows why:
+Still turned off or limited on iOS 27, with the reason shown in the app:
 
-- **Live tweaks:** StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite,
-  Themer, SnowBoard Lite, LiveWP, Dynamic Stage Lite, FastLockX Lite,
-  QuickLoader and RepoTweaks
-- **Features that need another system process:** Force Quit, Location
-  Simulator, Powercuff, CarPlay without Siri, JIT Enabler and App Decrypt
-- **Not adapted yet:** iPad Dock and SpringBoard Tools
+- **Live tweaks** on the iPhone 11 family and on iOS 27 beta builds
+- **CarPlay without Siri** and **Powercuff** on the iPhone 11 family
+- **Force Quit** and **Location Simulator**, which need another system process
+- **SpringBoard Tools** and font overwrite, which are not adapted yet
 
 ## Compatibility
 
@@ -51,12 +55,12 @@ your build, go to Settings → General → About and tap iOS Version.
 
 | Device | iOS | Status |
 | --- | --- | --- |
-| iPhone 16 (`iPhone17,3`) | 27.0.1 (`24A446`) | Tested with Penumbra |
-| Other iPhone 13 to 18 models, iPhone Duo | 27.0 to 27.2.1, depending on the model | Follows upstream; see the [Beta 4 device list](docs/releases/RELEASE_NOTES_BETA_4.md#supported-iphones-on-ios-27) |
-| iPhone 11 family, iPhone SE (2nd generation) | 27.2, 27.2.1 | Tweaks don't work yet; some file tools may |
-| iPhone 12 family | Any | Turned off, because kernel access fails |
-| iPad | Any | Not supported |
-| Any device | 27.3 and later | Not supported; Apple fixed the bug |
+| iPhone 16 (`iPhone17,3`) | 27.0.1 (`24A446`) | Tested with Penumbra; profile unchanged in 2.0.9 |
+| iPhone 11 Pro, 12, 12 Pro, 13, 14, 15 Pro Max, 16 family, 17 family and Air, 18 Pro and 18 Pro Max, iPad Air 5 | depending on the model | Tweaks confirmed by upstream in Beta 5 or 6; see the [Beta 7 notes](docs/releases/RELEASE_NOTES_BETA_7.md#supported-devices) and the [support matrix](SUPPORT-MATRIX.md) |
+| Other iPhone 13 to 18 models and iPhone Duo | 27.0 to 27.2.1, depending on the model | Enabled per the support matrix; see [Experimental mode](docs/releases/RELEASE_NOTES_BETA_6.md#experimental-mode) for unconfirmed pairs |
+| iPhone 12 mini, 12 Pro Max and other unconfirmed pairs | as listed in the support matrix | Experimental mode |
+| iPad except iPad Air 5 (`iPad13,17`) | Any | Not supported |
+| iOS 27.3 and later, iOS 17 to 26 | Any | Not supported; the app points older iOS to Cyanide 1.x |
 
 ## Install
 
@@ -123,8 +127,11 @@ Penumbra builds on other people's work:
   Penumbra repository, with work by soci-art and others
 
 The [upstream README](docs/upstream/README.md) and the
-[Beta 4 notes](docs/releases/RELEASE_NOTES_BETA_4.md#credits) credit the authors
-of individual tweaks and tools.
+[Beta 7 notes](docs/releases/RELEASE_NOTES_BETA_7.md#credits) credit the authors
+of individual tweaks and tools; past credits are in the
+[Beta 6](docs/releases/RELEASE_NOTES_BETA_6.md#credits),
+[Beta 5](docs/releases/RELEASE_NOTES_BETA_5.md#credits) and
+[Beta 4](docs/releases/RELEASE_NOTES_BETA_4.md#credits) notes.
 
 ## License
 

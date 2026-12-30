@@ -1,7 +1,7 @@
 {
   "name": "Penumbra",
   "subtitle": "Semi-jailbreak for iOS 27",
-  "description": "Penumbra pairs the Terminus kernel read/write primitive with the Cyanide tweak layer on iOS 27.0 to 27.2.1.",
+  "description": "Penumbra pairs the Terminus kernel read/write primitive with the Cyanide tweak layer on iOS 27.0 to 27.2.1: live tweaks, App Decrypt, Carrier Alias, CarPlay without Siri, Powercuff and file and system tools.",
   "iconURL": "https://raw.githubusercontent.com/TararaDotJoshua/penumbra/main/Cyanide/Assets.xcassets/AppIcon.appiconset/icon-ios-1024x1024.png",
   "headerURL": "https://raw.githubusercontent.com/TararaDotJoshua/penumbra/main/Cyanide/Assets.xcassets/AppIcon.appiconset/icon-ios-1024x1024.png",
   "website": "https://github.com/TararaDotJoshua/penumbra",
@@ -15,10 +15,19 @@
       "bundleIdentifier": "com.sociart.penumbra",
       "developerName": "Penumbra contributors",
       "subtitle": "Semi-jailbreak for iOS 27",
-      "localizedDescription": "Penumbra pairs the Terminus kernel read/write primitive with the Cyanide tweak layer: SpringBoard tweaks, file tools and system tools.\n\nRequires iOS 27.0 to 27.2.1 and a supported device and build. iOS 27.3 and later are not supported.\n\nIt does not bypass SPTM, run unsigned code or install a bootstrap. A respring or restart ends the session. A run can crash or restart your device, so back up first.",
+      "localizedDescription": "Penumbra pairs the Terminus kernel read/write primitive with the Cyanide tweak layer: SpringBoard tweaks, live tweaks, App Decrypt, Carrier Alias, CarPlay without Siri, Powercuff, file tools and system tools.\n\nRequires iOS 27.0 to 27.2.1 and a supported device and build. iOS 27.3 and later are not supported.\n\nIt does not bypass SPTM, run unsigned code or install a bootstrap. A respring or restart ends the session. A run can crash or restart your device, so back up first.",
       "iconURL": "https://raw.githubusercontent.com/TararaDotJoshua/penumbra/main/Cyanide/Assets.xcassets/AppIcon.appiconset/icon-ios-1024x1024.png",
       "tintColor": "#1B2A5C",
       "versions": [
+        {
+          "version": "2.0.9",
+          "buildVersion": "2000009",
+          "date": "2026-12-29",
+          "size": 8152730,
+          "downloadURL": "https://github.com/TararaDotJoshua/penumbra/releases/download/v2.0.9/Penumbra-2.0.9.ipa",
+          "localizedDescription": "Penumbra 2.0.9, based on Cyanide-terminus Beta 7 and the rebuilt Terminus core. Adds live tweaks, App Decrypt, Carrier Alias, CarPlay without Siri, Powercuff, Hide Dock Background, Hide Page Dots, Experimental mode and more.",
+          "minOSVersion": "27.0"
+        },
         {
           "version": "2.0.3",
           "buildVersion": "2000003",
@@ -29,7 +38,11 @@
           "minOSVersion": "27.0"
         }
       ],
-      "appPermissions": {}
+      "appPermissions": {
+        "privacy": {
+          "NSLocationWhenInUseUsageDescription": "Cyanide uses your location to show local weather in NiceBar Lite."
+        }
+      }
     }
   ]
 }

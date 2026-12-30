@@ -96,3 +96,7 @@ logs/
 !Cyanide/docs/
 !Cyanide/docs/*.h
 !Cyanide/docs/*.m
+
+# Python bytecode from host-side tests
+__pycache__/
+*.pyc
