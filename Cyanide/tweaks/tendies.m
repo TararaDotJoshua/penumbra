@@ -13,7 +13,7 @@
 //
 
 #import "tendies.h"
-#import "darksword_ota.h"
+#import "ota_disabler.h"
 #import "../LogTextView.h"
 #import "../SBLArchiveExtractor.h"
 #import "../utils/process.h"
@@ -54,34 +54,48 @@ static BOOL td_prepare_access(void)
 {
     if (file_access_applies() && file_access_ensure(NULL)) return YES;
     // hotd0g is unavailable or failed (signature, carrier, service). Terminus
-    // root tokens are the last resort; darksword_prepare_var_rw() uses them
+    // root tokens are the last resort; prepare_var_rw() uses them
     // once the shared helper has asked for and acquired a session.
-    return darksword_prepare_var_rw();
+    return prepare_var_rw();
 }
 
+static NSString * const kTDStore = @"Library/Application Support/PRBPosterExtensionDataStore";
+
+// By its name in the container's record, or by the wallpaper store only
+// PosterBoard has, for when the records can't be read.
 static NSString *td_posterboard_container(void)
 {
     static NSString *cached;
-    if (cached && [NSFileManager.defaultManager fileExistsAtPath:cached]) return cached;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (cached && [fm fileExistsAtPath:cached]) return cached;
     NSString *root = @"/private/var/mobile/Containers/Data/Application";
-    NSArray *names = [NSFileManager.defaultManager contentsOfDirectoryAtPath:root error:nil];
+    NSError *error = nil;
+    NSArray *names = [fm contentsOfDirectoryAtPath:root error:&error];
+    NSString *withStore = nil;
+    NSUInteger records = 0;
     for (NSString *name in names) {
         NSString *dir = [root stringByAppendingPathComponent:name];
         NSString *meta = [dir stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"];
         NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:meta];
+        if (plist) records++;
         if ([plist[@"MCMMetadataIdentifier"] isEqual:kTDPosterBoardID]) {
             cached = dir;
             return dir;
         }
+        if (!withStore && [fm fileExistsAtPath:[dir stringByAppendingPathComponent:kTDStore]]) withStore = dir;
     }
-    return nil;
+    printf("[TENDIES] PosterBoard not in %lu folder(s), %lu readable record(s), store %s%s%s\n",
+           (unsigned long)names.count, (unsigned long)records, withStore ? "found" : "not found",
+           error ? ": " : "", error ? error.localizedDescription.UTF8String : "");
+    cached = withStore;
+    return withStore;
 }
 
 // .../PRBPosterExtensionDataStore/<version>/Extensions. The version is 61 on
 // iOS 17 and 18; take the highest one PosterBoard actually has.
 static NSString *td_extensions_root(NSString *container)
 {
-    NSString *store = [container stringByAppendingPathComponent:@"Library/Application Support/PRBPosterExtensionDataStore"];
+    NSString *store = [container stringByAppendingPathComponent:kTDStore];
     NSInteger best = -1;
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:store error:nil]) {
         NSInteger v = name.integerValue;

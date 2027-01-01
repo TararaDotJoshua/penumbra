@@ -190,8 +190,15 @@ NSNotificationName const PenumbraManagerAutoActivateDidFinishNotification = @"Pe
             completion([@"[-] " stringByAppendingString:PenumbraT(@"Activate kernel access first.", @"请先激活内核 R/W 再应用注入。")]);
             return;
         }
-        settings_run_actions();
-        completion([@"[+] " stringByAppendingString:PenumbraT(@"Applied the enabled tweaks.", @"已触发已启用的用户空间注入动作。")]);
+        // Icon Layout Backup asks first whether to restore the saved layout.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            settings_ask_icon_layout_then(nil, ^{
+                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                    settings_run_actions();
+                    completion([@"[+] " stringByAppendingString:PenumbraT(@"Applied the enabled tweaks.", @"已触发已启用的用户空间注入动作。")]);
+                });
+            });
+        });
     });
 }
 

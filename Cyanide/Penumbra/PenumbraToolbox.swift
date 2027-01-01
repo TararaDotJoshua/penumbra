@@ -59,6 +59,7 @@ struct PenumbraToolboxView: View {
     @State private var presentedTool: PenumbraTool?
     @State private var legacyPresentation: PenumbraLegacyPresentation?
     @State private var legacyAvailable = false
+    @State private var showJinsb = false
 
     var body: some View {
         NavigationStack {
@@ -72,6 +73,7 @@ struct PenumbraToolboxView: View {
                         if legacyAvailable {
                             legacyRow
                         }
+                        jinsbRow
                         Text(PenumbraL10n.t(
                             "Some tools need an active kernel session. Process Viewer works without one.",
                             "部分工具需要先激活内核会话；进程查看器无需激活即可使用。"))
@@ -106,6 +108,9 @@ struct PenumbraToolboxView: View {
             .fullScreenCover(item: $legacyPresentation) { item in
                 PenumbraToolHost(legacyController: item.controller)
             }
+            .sheet(isPresented: $showJinsb) {
+                PenumbraJinsbView()
+            }
         }
         .preferredColorScheme(.dark)
         .tint(penumbraTint)
@@ -137,6 +142,20 @@ struct PenumbraToolboxView: View {
         .penumbraGlass(cornerRadius: 22, interactive: true)
     }
 
+    private var jinsbRow: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showJinsb = true
+        } label: {
+            rowLabel(PenumbraL10n.t("Live Tweaks (jinsb)", "实时插件（jinsb）"),
+                     subtitle: PenumbraL10n.t("A separate app for NetHUD, MilkyWay and more",
+                                              "提供 NetHUD、MilkyWay 等插件的独立应用"),
+                     symbol: "bolt.horizontal")
+        }
+        .buttonStyle(PenumbraGlassButtonStyle())
+        .penumbraGlass(cornerRadius: 22, interactive: true)
+    }
+
     private func rowLabel(_ title: String, subtitle: String, symbol: String) -> some View {
         HStack(spacing: 13) {
             Image(systemName: symbol)
@@ -160,6 +179,80 @@ struct PenumbraToolboxView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// Points to jinsb for the live tweaks that Cyanide-terminus Beta 10 removed.
+/// jinsb is not bundled: it is a separate app, and only one of the two can be
+/// connected to SpringBoard.
+struct PenumbraJinsbView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    private static let releases = URL(string: "https://github.com/34306/jinsb/releases/latest")!
+
+    private var steps: [String] {
+        [
+            PenumbraL10n.t("Close jinsb if it is open, then respring.",
+                           "如果 jinsb 已打开，请先将其关闭，然后注销。"),
+            PenumbraL10n.t("Run Penumbra, apply your tweaks and wait until it has finished.",
+                           "运行 Penumbra，应用插件并等待完成。"),
+            PenumbraL10n.t("Close Penumbra, then start jinsb.",
+                           "关闭 Penumbra，然后启动 jinsb。"),
+        ]
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                PenumbraBackdrop()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(PenumbraL10n.t(
+                            "StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite and Dynamic Stage Lite are no longer part of Penumbra. For tweaks like these, try jinsb by 34306. NetHUD shows the network speed, and MilkyWay opens apps in floating windows.",
+                            "Penumbra 不再包含 StatBar、NSBar、NiceBar Lite、Axon Lite、Gravity Lite 和 Dynamic Stage Lite。如需类似插件，可以试试 34306 的 jinsb：NetHUD 显示网速，MilkyWay 以悬浮窗口打开应用。"))
+                        Text(PenumbraL10n.t("Using both", "同时使用两者"))
+                            .font(.headline)
+                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text("\(index + 1).")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(penumbraTint)
+                                Text(step)
+                            }
+                        }
+                        Text(PenumbraL10n.t(
+                            "Only one of them can be connected to the Home Screen at a time. jinsb is a separate app and doesn't work in LiveContainer. Please report problems with it to its developer.",
+                            "同一时间只能有一个应用连接到主屏幕。jinsb 是独立应用，不支持 LiveContainer。相关问题请向其开发者反馈。"))
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.6))
+                        Button {
+                            openURL(Self.releases)
+                        } label: {
+                            Label(PenumbraL10n.t("Get jinsb on GitHub", "在 GitHub 上获取 jinsb"),
+                                  systemImage: "arrow.up.right.square")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .contentShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+                        }
+                        .buttonStyle(PenumbraGlassButtonStyle())
+                        .penumbraGlass(cornerRadius: 25, tint: penumbraTint.opacity(0.45), interactive: true)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(20)
+                }
+            }
+            .navigationTitle("jinsb")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(PenumbraL10n.t("Done", "完成")) { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .tint(penumbraTint)
     }
 }
 

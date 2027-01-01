@@ -27,5 +27,5 @@ with tempfile.TemporaryDirectory() as t:
     assert run([rel("beta-5", "Cyanide-2.0.4-beta5.ipa", draft=True), rel("beta-4")] + betas) == "2.0.2 u/beta-3 0"
     assert run([]) == run({"message": "Not Found"}) == "none - 0"
     if len(sys.argv) > 1: print("live feed:", run(json.loads(pathlib.Path(sys.argv[1]).read_text())))
-assert "repos/kolbicz/Cyanide-terminus/releases?" in SRC and "releases/latest" not in SRC.split("@implementation")[0].split("static NSDictionary")[0]
+assert "repos/TararaDotJoshua/penumbra/releases?" in SRC and "releases/latest" not in SRC.split("@implementation")[0].split("static NSDictionary")[0]
 print("update checker ok")

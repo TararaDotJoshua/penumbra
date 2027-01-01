@@ -22,8 +22,9 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionNiceBarLite,
     SectionAxonLite,
     SectionPowercuff,
-    SectionDarkSwordTweaks,
+    SectionSpringBoardTweaks,
     SectionDragCoefficient,
+    SectionPageDots,
     SectionLayoutExtras,
     SectionNanoRegistry,
     SectionThemer,
@@ -37,7 +38,6 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionRepoTweaks,
     SectionLockScreenDuration,
     SectionPasscodeTheme,
-    SectionFloatingDock,
     SectionSupervision,
     SectionCarPlay,
     SectionSwitcherAutoClose,
@@ -49,6 +49,8 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionLiquidGlass,
     SectionCarrierAlias,
     SectionCylinder,
+    SectionCircleIcons,
+    SectionFloatingDock,
     SectionCount,
 };
 
@@ -96,9 +98,6 @@ extern NSString * const kSettingsSBCLandscapeCols;
 extern NSString * const kSettingsSBCLandscapeRows;
 extern NSString * const kSettingsSBCHideLabels;
 extern NSString * const kSettingsSBCDockLabels;
-extern NSString * const kSettingsSBCArrangePages;
-extern NSString * const kSettingsSBCFirstPageIcons;
-extern NSString * const kSettingsSBCOtherPageIcons;
 extern NSString * const kSettingsSBCAutoDockApp;
 extern NSString * const kSettingsSBCDockAppBundleID;
 
@@ -107,10 +106,12 @@ extern NSString * const kSettingsCarPlayWithoutSiriEnabled;
 extern NSString * const kSettingsPowercuffLevel;
 
 extern NSString * const kSettingsDSDisableAppLibrary;
+extern NSString * const kSettingsDSDisableTodayView;
 extern NSString * const kSettingsDSDisableIconFlyIn;
 extern NSString * const kSettingsDSHideNewAppDots;
 extern NSString * const kSettingsDSHideDockBackground;
 extern NSString * const kSettingsDSHidePageDots;
+extern NSString * const kSettingsDSPageDotsSlider;
 extern NSString * const kSettingsDSZeroWakeAnimation;
 extern NSString * const kSettingsDSZeroBacklightFade;
 extern NSString * const kSettingsDSDoubleTapToLock;
@@ -140,6 +141,7 @@ extern NSString * const kSettingsStatBarRefreshRateSec;
 
 extern NSString * const kSettingsNSBarEnabled;
 extern NSString * const kSettingsNSBarPosition;
+extern NSString * const kSettingsNSBarTransparent;
 
 extern NSString * const kSettingsNiceBarLiteEnabled;
 
@@ -154,9 +156,18 @@ extern NSString * const kSettingsCarrierAliasEnabled;
 extern NSString * const kSettingsCarrierAliasRules;
 extern NSString * const kSettingsCylinderEnabled;
 extern NSString * const kSettingsCylinderEffect;
+extern NSString * const kSettingsCircleIconsEnabled;
+extern NSString * const kSettingsDockRecentsCount;
+extern NSString * const kSettingsDockRecentsShowRecents;
+extern NSString * const kSettingsDockRecentsShowLibrary;
+extern NSString * const kSettingsIconLayoutBackupEnabled;
+extern NSString * const kSettingsCircleIconsRoundness;
 extern NSString * const kSettingsSwitcherAutoCloseBundles;
 // Launch Options: Installer toggles apply at once when kernel access is saved.
 extern NSString * const kSettingsInstallRightAway;
+// Launch Options: after each apply run, set the default IPv4 TTL and IPv6
+// Hop Limit to 63 when the kernelcache identifies both globals. Off by default.
+extern NSString * const kSettingsHotspotTTL63Enabled;
 extern NSString * const kSettingsFastLockXLiteEnabled;
 
 extern NSString * const kSettingsGravityLiteEnabled;
@@ -229,6 +240,13 @@ BOOL settings_tweak_is_applied(NSString *key);
 // Not applied yet, or applied and queued again by the re-apply button.
 BOOL settings_tweak_needs_apply(NSString *key);
 void settings_mark_tweak_needs_apply(NSString *key);
+// Live tweaks that Cyanide is refreshing right now, each { key, name }, and the
+// switch-off for one of them: right away, without a run.
+NSArray<NSDictionary<NSString *, NSString *> *> *settings_running_live_tweaks(void);
+// The last one was turned off, and the connection to SpringBoard is closing.
+// Leaving Cyanide meanwhile can hang the device.
+BOOL settings_live_tweaks_disconnecting(void);
+void settings_turn_off_running_live_tweak(NSString *key);
 // SpringBoard Tools applied with the tweaks (Settings → Lara → SpringBoard
 // Tools → Apply with Tweaks). settings_sbtools_note: its screen applied the
 // look itself (YES) or it changed and is due again (NO).
@@ -298,6 +316,10 @@ void settings_run_pending_actions(void);
 // SwiftUI toggle path: the defaults write is already done by the caller; this
 // runs the same follow-up as the Settings tab switches.
 void settings_swift_toggle_changed(NSString *key, BOOL on);
+// Before a run the user started: if it includes Icon Layout Backup and there is
+// a saved layout from before, asks what to do with it, then calls `then`. A run
+// that wasn't asked about leaves the saved layout alone. Main thread.
+void settings_ask_icon_layout_then(NSSet<NSString *> *onlyKeys, void (^then)(void));
 // A pending-only run limited to these enabling keys: other enabled tweaks
 // are left alone even when they aren't marked applied in this session.
 void settings_run_pending_actions_for_keys(NSSet<NSString *> *keys);
