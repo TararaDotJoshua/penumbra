@@ -331,11 +331,13 @@
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
+					"-lc++",
 				);
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
+					"-lc++",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.sociart.penumbra";
 				SWIFT_OBJC_BRIDGING_HEADER = "Cyanide/Penumbra-Bridging-Header.h";
@@ -400,11 +402,13 @@
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
+					"-lc++",
 				);
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
+					"-lc++",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.sociart.penumbra";
 				SWIFT_OBJC_BRIDGING_HEADER = "Cyanide/Penumbra-Bridging-Header.h";
@@ -597,11 +601,13 @@
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
+					"-lc++",
 				);
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
+					"-lc++",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.sociart.penumbra";
 				SWIFT_OBJC_BRIDGING_HEADER = "Cyanide/Penumbra-Bridging-Header.h";

@@ -1,0 +1,15 @@
+The live-tweak engine under Cyanide/Jinsb/ (the call pump, hook bridge,
+JavaScript runner, sources/apps UI and the compiled tweak assemblies in
+Cyanide/Jinsb/Tweaks/) comes from jinsb by 34306 (Little_34306):
+
+    https://github.com/34306/jinsb
+
+jinsb is distributed without a separate licence file for the app code itself.
+Terminus is GPL-3.0 (see LICENSE-terminus.txt). Tweaks built from Theos
+sources keep the licences of their upstream projects (for example Atria;
+Cylinder, Lua and the Cylinder effect scripts are not part of this build).
+
+Penumbra changes to the imported code are limited to the kernel adapter
+(Kernel.m, which uses Penumbra's own Terminus session), class-name prefixes on
+the Sources screen, the preference schema (Cylinder entry removed), the
+localisation hooks in Respring.m and the self-test stub.

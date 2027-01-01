@@ -5,3 +5,4 @@
 
 #import "Penumbra/PenumbraManager.h"
 #import "Penumbra/PenumbraToolboxBridge.h"
+#import "Jinsb/PenumbraJinsbBridge.h"

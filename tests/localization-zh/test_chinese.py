@@ -20,7 +20,7 @@ CHINESE = re.compile(r"[\u3400-\u9fff]")
 
 # Names and technical terms that stay as they are in Chinese.
 UNTRANSLATED = {
-    "Cylinder", "120 Hz ProMotion", "@_kolbicz", "App Store Apps", "Apple Pencil", "Apps", "Axon Lite",
+    "Cylinder", "120 Hz ProMotion", "@_kolbicz", "jinsb", "App Store Apps", "Apple Pencil", "Apps", "Axon Lite",
     "Dynamic Stage Lite", "EDR", "FastLockX Lite", "Game Center", "GitHub", "Gravity Lite",
     "IPsec VPN", "Lara", "Liquid Glass", "LiveWP", "MobileGestalt", "NSBar", "NiceBar Lite",
     "Powercuff", "QuickLoader", "RemoteCall API", "RepoTweaks", "SBCustomizer", "SnowBoard Lite",
@@ -31,7 +31,9 @@ UNTRANSLATED = {
 NOT_COPY = {
     "Cyanide", "Cyanide %@", "Penumbra %@", "Terminus", "Menlo", "San Francisco", "New York", "iPhone", "iPad",
     "HH:mm", "English", "Lunar --", "CPU", "CrashReporter", "Library/Caches", "PID %d", "tmp",
-    "https://example.com/packages.json",
+    "https://example.com/packages.json", "https://example.com/repo",
+    # Test fixture value in the bridge self test, never shown.
+    "label",
     # Its last argument is optional text; two patterns cover both forms.
     "%@ folder%@ could not be read%@.",
 }

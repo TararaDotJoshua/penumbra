@@ -61,6 +61,13 @@ void cyanide_launch_trace(const char *point)
 
 static dispatch_source_t g_sigterm_source;
 
+// jinsb's hooks live in this binary and SpringBoard calls into them: they must
+// be taken out before the process goes away, or SpringBoard crashes at its
+// next hooked call.
+extern int g_rl_ready;
+extern void rl_hooks_remove_all(void);
+static void penumbra_jinsb_remove_hooks(void) { if (g_rl_ready) rl_hooks_remove_all(); }
+
 @implementation AppDelegate
 
 
@@ -217,6 +224,7 @@ static dispatch_source_t g_sigterm_source;
         dispatch_source_set_event_handler(g_sigterm_source, ^{
             log_user("[CLEANUP] SIGTERM received; starting best-effort termination cleanup.\n");
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                penumbra_jinsb_remove_hooks();
                 settings_best_effort_termination_cleanup("SIGTERM");
                 _Exit(0);
             });
@@ -226,6 +234,7 @@ static dispatch_source_t g_sigterm_source;
 }
 
 - (void)applicationWillTerminateNotification:(NSNotification *)note {
+    penumbra_jinsb_remove_hooks();
     settings_best_effort_termination_cleanup("UIApplicationWillTerminateNotification");
 }
 
@@ -272,6 +281,7 @@ static dispatch_source_t g_sigterm_source;
     // its own card -- the card is gone either way. First, so it lands even if
     // the cleanup below hangs.
     scene_forget_switcher_card(nil, "app terminated");
+    penumbra_jinsb_remove_hooks();
     settings_best_effort_termination_cleanup("applicationWillTerminate");
     // Round 31: if this line is missing from the log while the entry line is
     // present, the cleanup hung AFTER its own last log line — the wedge that

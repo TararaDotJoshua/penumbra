@@ -6,7 +6,9 @@ docs/releases/RELEASE_NOTES_PENUMBRA_2.0.13.md.
 - Penumbra 2.0.13 is based on Cyanide-terminus Beta 11 and includes everything from Beta 10. It runs on iOS 27.0 to 27.2.1 only; a tweak run can still crash or restart your device, so back up anything important first.
 - Don't update to iOS 27.3 or newer: Apple fixed the bug there.
 - Respring or restart once after this update. Until then, Double-Tap to Lock can't be changed or removed.
-- StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite and Dynamic Stage Lite are gone. If one of them was on, this version turns it off. For tweaks like these, see Tools > Live Tweaks (jinsb).
+- New: live tweaks from jinsb by 34306 are built in. Open Tools > Live Tweaks for NetHUD, MilkyWay, 2nd, Atria, Dock5, DuoMirror, RealActionButton, ClipLog, Themes, Fonts and KeyboardStyle, plus sources and app tweaks. No second app is needed.
+- StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite and Dynamic Stage Lite are gone. If one of them was on, this version turns it off. Use Tools > Live Tweaks for live tweaks now.
+- jinsb's live tweaks need a restart of Penumbra to switch to or from Penumbra's own live tweaks, and have not been run on a device in this build yet.
 - New: Icon Layout Backup brings your icons back if they moved after a respring or restart.
 - New: Circle Icons makes your app and folder icons round. You choose how round.
 - New: Disable Today View removes the widgets page on the left.

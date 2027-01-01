@@ -2,7 +2,9 @@
 
 Penumbra 2.0.13 moves the bundled Cyanide tweak layer from Beta 9 to Beta 11
 (2.0.13), and its Terminus integration with it. Cyanide's Beta 10 is included.
-There is no Penumbra 2.0.12: the version number follows Cyanide's.
+It also builds jinsb's live-tweak engine into Penumbra: **Tools → Live Tweaks**
+now runs jinsb's tweaks directly, with no separate app to install. There is no
+Penumbra 2.0.12: the version number follows Cyanide's.
 
 **IPA is unsigned (arm64e).** Sign it with your own certificate or sideload it
 with AltStore or Sideloadly. Bundle ID: `com.sociart.penumbra`. Penumbra does
@@ -30,12 +32,38 @@ confirmed by Cyanide-terminus testers.
 - **Six live tweaks:** StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite and
   Dynamic Stage Lite. They only worked while the app stayed open in the
   background, used more battery, and could freeze or restart the device. If one
-  of them was on, 2.0.13 turns it off. Cyanide-terminus recommends the separate
-  app [jinsb](https://github.com/34306/jinsb) by 34306 for this kind of tweak.
-  **Tools → Live Tweaks (jinsb)** links to it and explains how to use both: close
-  jinsb and respring before you run Penumbra, then start jinsb again. jinsb is not
-  included in Penumbra.
+  of them was on, 2.0.13 turns it off. For live tweaks like these, use the
+  built-in **Tools → Live Tweaks (jinsb)** engine described below.
 - **Arrange Pages** in SBCustomizer. Icon Layout Backup replaces it.
+
+## Built-in Live Tweaks (jinsb)
+
+[jinsb](https://github.com/34306/jinsb) by 34306 is now built into Penumbra. Its
+engine drives SpringBoard through Penumbra's own Terminus kernel session, and
+its screens are in **Tools → Live Tweaks** (Log, Tweaks, Apps and Sources).
+
+- **NetHUD:** upload and download speed in the status bar.
+- **MilkyWay:** apps in floating windows, opened by a long press in the App
+  Switcher.
+- **2nd:** date under the status bar clock.
+- **Atria:** Home Screen layout controls.
+- **Dock5** and **DuoMirror:** five Dock icons, and left-handed Dock and
+  Reachability for the iPhone Duo.
+- **RealActionButton:** one and two presses of the Action button.
+- **ClipLog:** clipboard history, opened with a swipe up on the keyboard.
+- **Themes**, **Fonts** and **KeyboardStyle:** icon themes, a different
+  SpringBoard font, and a black, picture or coloured keyboard.
+- **Sources, Apps and built-in tweaks:** ClearDock, LabelFade and NoPageDots,
+  plus Facebook Plus Lite, YouTube Lite, X Lite and TikTok Lite from the Apps tab.
+- **Cylinder** is not duplicated: use Penumbra's own Cylinder live tweak.
+- Penumbra's own live tweaks and jinsb's cannot hold SpringBoard at the same
+  time. Starting jinsb closes Penumbra's SpringBoard session; to go back, close
+  and reopen Penumbra. Keep Penumbra open in the background while jinsb's
+  tweaks run.
+- Not confirmed on a device in this build yet. jinsb itself is upstream and
+  runs on iOS 27.0 to 27.2.1; the adapter to Penumbra's Terminus session is new.
+- jinsb's app code is imported without a separate licence file from its author;
+  the notice is in `Cyanide/Jinsb/licenses/NOTICE-jinsb.txt`.
 
 ## New capabilities
 
@@ -144,3 +172,5 @@ and
 [Beta 10](https://github.com/TararaDotJoshua/penumbra/blob/main/docs/releases/RELEASE_NOTES_BETA_10.md#credits)
 notes credit the authors of each change. Kernel access comes from
 [Terminus](https://github.com/Revealer-team/Terminus) by the Revealer team.
+The built-in live-tweak engine, its call pump and tweaks come from
+[jinsb](https://github.com/34306/jinsb) by 34306 (Little_34306).

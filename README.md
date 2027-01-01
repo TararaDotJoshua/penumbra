@@ -31,9 +31,16 @@ Terminus core it ships. Read the
 
 ## What's new in 2.0.13
 
-This release includes Cyanide-terminus Beta 10 and Beta 11. **Respring or restart
-once after you update.**
+This release includes Cyanide-terminus Beta 10 and Beta 11, and jinsb's live-tweak
+engine built in. **Respring or restart once after you update.**
 
+- **Live Tweaks (jinsb) are built in:** **Tools → Live Tweaks** now opens the jinsb
+  engine by 34306 inside Penumbra, with no second app to install. It brings
+  **NetHUD** (network speed in the status bar), **MilkyWay** (apps in floating
+  windows), **2nd** (date under the clock), **Atria**, **Dock5**, **DuoMirror**,
+  **RealActionButton**, **ClipLog**, **Themes**, **Fonts** and **KeyboardStyle**,
+  plus the built-in source (ClearDock, LabelFade, NoPageDots) and the Apps tab.
+  Cylinder stays Penumbra's own live tweak.
 - **Icon Layout Backup** brings your icons back if they moved after a respring or
   restart.
 - **Circle Icons** makes your app and folder icons round. You choose how round.
@@ -52,9 +59,12 @@ once after you update.**
 
 **Removed:** StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite and Dynamic
 Stage Lite. They needed the app open in the background and could freeze or restart
-the device. For tweaks like these, try the separate app
-[jinsb](https://github.com/34306/jinsb) by 34306. Close it and respring before you
-run Penumbra; **Tools → Live Tweaks (jinsb)** has the steps.
+the device. For live tweaks like these, use the built-in **Tools → Live Tweaks
+(jinsb)** engine instead.
+
+The jinsb engine and its tweaks are new to Penumbra and have not been run on a
+device in this build yet; Cyanide's own live tweaks cannot run at the same time as
+jinsb's. Close and reopen Penumbra before switching between them.
 
 Several of these are not confirmed on a device yet; the
 [full notes](docs/releases/RELEASE_NOTES_PENUMBRA_2.0.13.md) say which. The
@@ -139,6 +149,7 @@ Run the host-side tests with `./scripts/run-tests.sh`. They don't need a device.
 | --- | --- |
 | `Cyanide/` | App, tweaks and tools |
 | `Cyanide/Penumbra/` | Penumbra's SwiftUI interface |
+| `Cyanide/Jinsb/` | Built-in jinsb live-tweak engine, its screens and compiled tweaks |
 | `Cyanide/terminus/` | Embedded Terminus kernel read/write core and device profiles |
 | `Cyanide/kexploit/` | Kernel access glue, Terminus backend and RemoteCall session |
 | `CyanideControls/` | Control Center extension |
@@ -165,6 +176,8 @@ Penumbra builds on other people's work:
 - [Cyanide-terminus](https://github.com/kolbicz/Cyanide-terminus) by Kolbicz:
   tweak layer and iOS 27 support
 - [Cyanide](https://github.com/zeroxjf/cyanide) by zeroxjf: the original app
+- [jinsb](https://github.com/34306/jinsb) by 34306: the live-tweak engine,
+  call pump and tweaks built into Tools → Live Tweaks
 - [SemiJB27](https://github.com/mingzi88066/SemiJB27) by mingzi88066: the
   project Penumbra started from
 - [Mariaax/penumbra](https://github.com/Mariaax/penumbra): the upstream

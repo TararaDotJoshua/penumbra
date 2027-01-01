@@ -28,8 +28,12 @@ CarPlay without Siri、Powercuff，以及文件工具和系统工具。
 
 ## 2.0.13 新功能
 
-此版本包含 Cyanide-terminus Beta 10 和 Beta 11。**更新后请注销或重启一次。**
+此版本包含 Cyanide-terminus Beta 10 和 Beta 11，并内置了 jinsb 的实时插件引擎。**更新后请注销或重启一次。**
 
+- **内置实时插件（jinsb）：** **工具 → 实时插件** 现在直接打开 34306 的 jinsb 引擎，无需再安装第二个应用。
+  新增 **NetHUD**（状态栏网速）、**MilkyWay**（悬浮窗口运行应用）、**2nd**（时钟下方日期）、**Atria**、
+  **Dock5**、**DuoMirror**、**RealActionButton**、**ClipLog**、**Themes**、**Fonts** 和 **KeyboardStyle**，
+  以及内置源（ClearDock、LabelFade、NoPageDots）和 Apps 页。Cylinder 仍使用 Penumbra 自带的版本。
 - **Icon Layout Backup：** 注销或重启后图标位置改变时，可恢复原来的布局。
 - **Circle Icons：** 将应用和文件夹图标变为圆形，圆度可调。
 - **Disable Today View：** 移除主屏幕左侧的小组件页面。
@@ -42,8 +46,11 @@ CarPlay without Siri、Powercuff，以及文件工具和系统工具。
 - **检查更新**现在查找 Penumbra 的版本，而不是 Cyanide 的版本。
 
 **已移除：** StatBar、NSBar、NiceBar Lite、Axon Lite、Gravity Lite 和 Dynamic Stage Lite。
-它们需要应用在后台保持运行，并可能导致设备卡死或重启。如需类似插件，可以试试 34306 的独立应用
-[jinsb](https://github.com/34306/jinsb)。运行 Penumbra 前请先关闭 jinsb 并注销，步骤见“工具 → 实时插件（jinsb）”。
+它们需要应用在后台保持运行，并可能导致设备卡死或重启。如需类似插件，请改用内置的
+**工具 → 实时插件（jinsb）** 引擎。
+
+jinsb 引擎及其插件是本次新加入 Penumbra 的，此构建尚未在设备上运行验证；Cyanide 自带的实时插件
+不能与 jinsb 的插件同时运行。在两者之间切换前，请先关闭并重新打开 Penumbra。
 
 其中部分功能尚未在设备上确认，详见[完整发布说明](docs/releases/RELEASE_NOTES_PENUMBRA_2.0.13.md)。
 应用内的“新功能”列表见 [RELEASE_NOTES_2.0.13.md](RELEASE_NOTES_2.0.13.md)，
@@ -121,6 +128,7 @@ cd penumbra
 | --- | --- |
 | `Cyanide/` | 应用、插件与工具 |
 | `Cyanide/Penumbra/` | Penumbra 的 SwiftUI 界面 |
+| `Cyanide/Jinsb/` | 内置的 jinsb 实时插件引擎、界面与已编译的插件 |
 | `Cyanide/terminus/` | 内嵌的 Terminus 内核读写核心与设备 profile |
 | `Cyanide/kexploit/` | 内核访问衔接、Terminus 后端与 RemoteCall 会话 |
 | `CyanideControls/` | 控制中心扩展 |
